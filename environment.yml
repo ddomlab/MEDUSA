@@ -1,7 +1,7 @@
-name:  # Environment name
+name: MEDUSA # Environment name
 
 dependencies:  # Packages should be installed through conda if possible
-  - python=  # Python version
+  - python=3.12  # Python version
   - pre-commit
   - ruff
 
