@@ -8,6 +8,7 @@ from typing import Dict, Union, Tuple, Optional, List
 from matterlab_serial_device import SerialDevice, open_close
 from matterlab_pumps.base_pump import SyringePump
 
+#TODO: resolve import errors. two of the above imports will result in errors.
 
 class TecanXCPump(SyringePump, SerialDevice):
     def __init__(self,

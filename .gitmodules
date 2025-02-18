@@ -1,0 +1,3 @@
+[submodule "matter_lab_pumps"]
+	path = matter_lab_pumps
+	url = git@gitlab.com:aspuru-guzik-group/self-driving-lab/devices/pumps.git
