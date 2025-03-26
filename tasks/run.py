@@ -4,10 +4,11 @@ import matterlab_pumps.runze_pump
 # these are just random values plugged in to play with it
 pump = matterlab_pumps.runze_pump.RunzePump(
     com_port='/dev/ttyUSB0', 
-    address=1,
-    syringe_volume=.005,
-    num_valve_port=2,
+    address=0,
+    backlash_pos=80,
+    # home_pos=40,
+    syringe_volume=.0025,
+    num_valve_port=12,
     )
-pump.connect()
-pump.draw_and_dispense(1,1,2)
-pump.disconnect()
+pump.draw_and_dispense(volume=100,dispense_valve_port=7,draw_valve_port=6)
+# pump.draw(1,1,2)
