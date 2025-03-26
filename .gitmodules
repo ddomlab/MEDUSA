@@ -4,3 +4,9 @@
 [submodule "matter_lab_serial_device"]
 	path = matter_lab_serial_device
 	url = git@gitlab.com:aspuru-guzik-group/self-driving-lab/devices/serial-device.git
+[submodule "valves"]
+	path = valves
+	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/valves.git
+[submodule "matter_lab_valves"]
+	path = matter_lab_valves
+	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/valves.git
