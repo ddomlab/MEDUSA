@@ -13,9 +13,6 @@
 [submodule "matter_lab_relays"]
 	path = src/devices/matter_lab_relays
 	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/relays.git
-[submodule "themachine_pycontrol"]
-	path = src/themachine_pycontrol
-	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/instruments/themachine-pycontrol.git
 [submodule "src/themachine-pycontrol"]
 	path = src/themachine-pycontrol
 	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/instruments/themachine-pycontrol.git
