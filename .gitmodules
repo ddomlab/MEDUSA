@@ -1,18 +1,28 @@
 [submodule "src/themachine-pycontrol"]
 	path = src/themachine-pycontrol
 	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/instruments/themachine-pycontrol.git
+	branch = medusa-develop
+
 [submodule "src/devices/relays"]
 	path = src/devices/relays
 	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/relays.git
+	branch = 2-pythonic-settings
+
 [submodule "src/devices/valves"]
 	path = src/devices/valves
 	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/valves.git
+	branch = pythonic-settings
+
 [submodule "src/devices/serial-device"]
 	path = src/devices/serial-device
 	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/serial-device.git
+	branch = 2-pythonic-settings
+
 [submodule "src/devices/pumps"]
 	path = src/devices/pumps
 	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/pumps.git
+	branch = pythonic-settings
+
 [submodule "src/devices/hotplates"]
 	path = src/devices/hotplates
 	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/hotplates.git
