@@ -1,12 +1,21 @@
 [submodule "matter_lab_pumps"]
-	path = matter_lab_pumps
-	url = git@gitlab.com:aspuru-guzik-group/self-driving-lab/devices/pumps.git
+	path = src/devices/matter_lab_pumps
+	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/pumps.git
 [submodule "matter_lab_serial_device"]
-	path = matter_lab_serial_device
-	url = git@gitlab.com:aspuru-guzik-group/self-driving-lab/devices/serial-device.git
-[submodule "valves"]
-	path = valves
-	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/valves.git
+	path = src/devices/matter_lab_serial_device
+	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/serial-device.git
 [submodule "matter_lab_valves"]
-	path = matter_lab_valves
+	path = src/devices/matter_lab_valves
 	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/valves.git
+[submodule "matter_lab_hotplates"]
+	path = src/devices/matter_lab_valves
+	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/hotplates.git
+[submodule "matter_lab_relays"]
+	path = src/devices/matter_lab_relays
+	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/devices/relays.git
+[submodule "themachine_pycontrol"]
+	path = src/themachine_pycontrol
+	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/instruments/themachine-pycontrol.git
+[submodule "src/themachine-pycontrol"]
+	path = src/themachine-pycontrol
+	url = https://gitlab.com/aspuru-guzik-group/self-driving-lab/instruments/themachine-pycontrol.git
