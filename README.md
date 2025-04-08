@@ -3,6 +3,8 @@ This repository contains several submodules--all of which are hosted on GitLab, 
 
 All device modules can be publicly accessed. They cannot be accessed via the web interface but after cloning the repository, can be pulled by running
 `git submodule update --remote --merge`
+If you are doing development, please make sure to switch to a branch to do work, or it is difficult to save.
+
 themachine-pycontrol is a private repository
 
 
