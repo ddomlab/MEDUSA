@@ -1,7 +1,10 @@
-# DDOM Lab repository template
-Template repo for DDOM Lab repositories.
+# MEDUSA
+This repository contains several submodules--all of which are hosted on GitLab, and some of which are private repositories. As such, the codee in those repositories cannot be accessed directly from this repository, but can be found at https://gitlab.com/aspuru-guzik-group/self-driving-lab 
 
-Use this template to create new repositories for DDOM Lab projects. Doing this will ensure that the repository is properly configured with the necessary files and settings.
+All device modules can be publicly accessed. They cannot be accessed via the web interface but after cloning the repository, can be pulled by running
+`git submodule update --remote --merge`
+themachine-pycontrol is a private repository
+
 
 Once you've created your repo from the template, you should do the following on the local machine:
 1. Clone the repository to your local machine.
