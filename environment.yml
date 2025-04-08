@@ -4,6 +4,12 @@ dependencies:  # Packages should be installed through conda if possible
   - python=3.12  # Python version
   - pre-commit
   - ruff
+  - pip
 
   - pip:  # Install additional packages through pip if they're not available in the default conda channel
+    - -e ./src/devices/serial-device
+    - -e ./src/devices/valves
+    - -e ./src/devices/relays
+    - -e ./src/devices/pumps
     - -e ./src/devices/hotplates
+    - -e ./src/themachine-pycontrol
