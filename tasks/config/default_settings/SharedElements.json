@@ -1,0 +1,14 @@
+{
+  "pump": {
+    "node_id": "Pump",
+    "required_for": []
+  },
+  "gas_reservoir": {
+    "node_id": "Gas Reservoir Vessel",
+    "required_for": ["SyringePump"]
+  },
+  "waste": {
+    "node_id": "Waste Vessel",
+    "required_for": ["SyringePump", "SwitchingValve"]
+  }
+}
