@@ -1,4 +1,5 @@
 import matterlab_pumps.runze_pump
+import themachine_pycontrol
 
 # well documented parameters found in the RunzePump class definition
 # these are just random values plugged in to play with it
