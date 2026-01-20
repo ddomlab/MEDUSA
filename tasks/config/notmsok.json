@@ -1,0 +1,525 @@
+{
+  "nodes": [
+    {
+      "type": "RunzePump",
+      "name": "Pump",
+      "settings": {
+        "address": 1,
+        "com_port": "/dev/ttyUSB0",
+        "init_valve": 1,
+        "num_valve_port": 12,
+        "out_valve": 1,
+        "syringe_volume": 0.005,
+        "pump_model": "SY01C"
+      }
+    },
+    {
+      "type": "RunzeSelectionValve",
+      "name": "Valve",
+      "settings": {
+        "address": 3,
+        "com_port": "/dev/ttyUSB0",
+        "init_port": 1,
+        "num_port": 12
+      }
+    },
+    {
+      "type": "IKAHotplate",
+      "name": "Hotplate",
+      "settings": {
+        "com_port": "/dev/ttyACM1",
+        "max_rpm": 1500,
+        "max_temp": 300
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Waste Vessel",
+      "settings": {
+        "addable": true,
+        "content": "waste",
+        "current_volume": 0,
+        "max_volume": 100000,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Gas Reservoir Vessel",
+      "settings": {
+        "addable": false,
+        "content": "gas",
+        "current_volume": 1000000000,
+        "max_volume": 1000000000,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Vacuum Reservoir Vessel",
+      "settings": {
+        "addable": true,
+        "content": "vacuum",
+        "current_volume": 0,
+        "max_volume": 1000000000,
+        "removable": false
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Stock A",
+      "settings": {
+        "addable": false,
+        "content": "Stock A",
+        "current_volume": 99,
+        "max_volume": 100,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Stock B",
+      "settings": {
+        "addable": false,
+        "content": "Stock B",
+        "current_volume": 99,
+        "max_volume": 100,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Stock C",
+      "settings": {
+        "addable": false,
+        "content": "Stock C",
+        "current_volume": 99,
+        "max_volume": 100,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "100Vial1",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "100Vial2",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "100Vial3",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "99Vial1",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "99Vial2",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "99Vial3",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "9055Vial1",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "9055Vial2",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "9055Vial3",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "9010Vial1",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "9010Vial2",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "9010Vial3",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "50Vial1",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "50Vial2",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "50Vial3",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 7.3,
+        "removable": true
+      }
+    }
+  ],
+  "links": [
+    {
+      "source": "Pump",
+      "source_port": 1,
+      "target": "Waste Vessel",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 2,
+      "target": "Stock A",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 3,
+      "target": "Stock B",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 4,
+      "target": "Stock C",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 5,
+      "target": "Valve",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 6,
+      "target": "Gas Reservoir Vessel",
+      "type": "gas"
+    },
+    {
+      "source": "Pump",
+      "source_port": 6,
+      "target": "Vacuum Reservoir Vessel",
+      "type": "gas"
+    },
+    {
+      "source": "Pump",
+      "source_port": 7,
+      "target": "100Vial1",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 8,
+      "target": "100Vial2",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 9,
+      "target": "100Vial3",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 10,
+      "target": "99Vial1",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 11,
+      "target": "99Vial2",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 12,
+      "target": "99Vial3",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 1,
+      "target": "9055Vial1",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 2,
+      "target": "9055Vial2",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 3,
+      "target": "9055Vial3",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 4,
+      "target": "9010Vial1",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 5,
+      "target": "9010Vial2",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 6,
+      "target": "9010Vial3",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 7,
+      "target": "50Vial1",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 8,
+      "target": "50Vial2",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 9,
+      "target": "50Vial3",
+      "type": "volumetric"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "100Vial1",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "100Vial2",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "100Vial3",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "99Vial1",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "99Vial2",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "99Vial3",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "9055Vial1",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "9055Vial2",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "9055Vial3",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "9010Vial1",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "9010Vial2",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "9010Vial3",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "50Vial1",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "50Vial2",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "source_port": 0,
+      "target": "50Vial3",
+      "type": "thermal"
+    }
+  ],
+  "visual_links": [
+    {
+      "source": "Stock C",
+      "target": "Stock B"
+    },
+    {
+      "source": "Stock A",
+      "target": "Stock B"
+    },
+    {
+      "source": "Gas Reservoir Vessel",
+      "target": "Vacuum Reservoir Vessel"
+    },
+    {
+      "source": "99Vial1",
+      "target": "99Vial2"
+    },
+    {
+      "source": "99Vial3",
+      "target": "99Vial2"
+    },
+    {
+      "source": "9055Vial1",
+      "target": "9055Vial2"
+    },
+    {
+      "source": "9055Vial3",
+      "target": "9055Vial2"
+    },
+    {
+      "source": "100Vial2",
+      "target": "100Vial1"
+    }
+  ]
+}

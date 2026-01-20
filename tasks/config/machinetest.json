@@ -36,10 +36,10 @@
       "type": "Vessel",
       "name": "INPUT",
       "settings": {
-        "max_volume": 50e-3,
+        "max_volume": 50,
         "addable": true,
         "removable": true,
-        "current_volume": 14.1e-3,
+        "current_volume": 14.1,
         "content": ""
       }
     },
@@ -47,7 +47,7 @@
       "type": "Vessel",
       "name": "OUTPUT",
       "settings": {
-        "max_volume": 7.2e-3,
+        "max_volume": 7.2,
         "addable": true,
         "removable": true,
         "current_volume": 0,
@@ -56,9 +56,20 @@
     },
     {
       "type": "Vessel",
+      "name": "Vial0",
+      "settings": {
+        "max_volume": 50,
+        "addable": true,
+        "removable": true,
+        "current_volume": 0.0,
+        "content": ""
+      }
+    },
+    {
+      "type": "Vessel",
       "name": "Vial1",
       "settings": {
-        "max_volume": 7.2e-3,
+        "max_volume": 7.2,
         "addable": true,
         "removable": true,
         "current_volume": 0.0,
@@ -69,7 +80,7 @@
       "type": "Vessel",
       "name": "Vial2",
       "settings": {
-        "max_volume": 7.2e-3,
+        "max_volume": 7.2,
         "addable": true,
         "removable": true,
         "current_volume": 0.0,
@@ -80,7 +91,7 @@
       "type": "Vessel",
       "name": "Vial3",
       "settings": {
-        "max_volume": 7.2e-3,
+        "max_volume": 7.2,
         "addable": true,
         "removable": true,
         "current_volume": 0.0,
@@ -91,7 +102,7 @@
       "type": "Vessel",
       "name": "Vial4",
       "settings": {
-        "max_volume": 7.2e-3,
+        "max_volume": 7.2,
         "addable": true,
         "removable": true,
         "current_volume": 0.0,
@@ -166,6 +177,12 @@
     {
       "type": "volumetric",
       "source": "Pump",
+      "source_port": 10,
+      "target": "Vial0"
+    },
+    {
+      "type": "volumetric",
+      "source": "Pump",
       "source_port": 5,
       "target": "Vial1"
     },
@@ -186,6 +203,12 @@
       "source": "Pump",
       "source_port": 11,
       "target": "Vial4"
+    },
+    {
+      "type": "volumetric",
+      "source": "Valve",
+      "source_port": 1,
+      "target": "OUTPUT"
     },
 
     {
@@ -211,12 +234,6 @@
       "source": "Hotplate",
       "source_port": 0,
       "target": "Vial4"
-    },
-    {
-      "type": "volumetric",
-      "source": "Valve",
-      "source_port": 1,
-      "target": "OUTPUT"
     }
   ]
 }

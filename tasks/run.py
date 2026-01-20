@@ -10,6 +10,7 @@ pump = matterlab_pumps.runze_pump.RunzePump(
     # home_pos=40,
     syringe_volume=.0025,
     num_valve_port=12,
+    baude
     )
 pump.draw_and_dispense(volume=100,dispense_valve_port=7,draw_valve_port=6)
 # pump.draw(1,1,2)
