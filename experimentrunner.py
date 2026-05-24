@@ -2,16 +2,15 @@
 MedusaYAML.py
 -------------
 YAML-based instruction interpreter for the MEDUSA laboratory automation platform.
-
 Usage:
-    python3 run_yaml.py experiment.yaml
-    python3 run_yaml.py experiment.yaml --output experiment_compiled.yaml
-
-AI-generated (Claude Sonnet 4.6, 2026-02-24). Review before use on hardware.
+    python3 .py experiment.yaml
+    python3 experimentrunner.py experiment.yaml --output experiment_compiled.yaml
+    python3 experimentrunner.py experiment.yaml --sim
+    python3 experimentrunner.py experiment.yaml --sim --output experiment_compiled.yaml
+AI-generated (Claude Sonnet 4.6, 2026-02-24). Reviewed and edited by Kyle Hollars.
 """
-
-__author__ = "AI-generated via Claude Sonnet 4.6"
-
+__author__ = "AI-generated via Claude Sonnet 4.6", "Kyle Hollars"
+import json
 import re
 import sys
 import time
@@ -22,24 +21,27 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
-
 import yaml
-
 # ---------------------------------------------------------------------------
 # Optional imports — Medusa and Slack are only needed for live runs
 # ---------------------------------------------------------------------------
 try:
-    from themachine_pycontrol import Medusa
+    from medusa import Medusa
 except ImportError:
     Medusa = None  # type: ignore
+
+try:
+    from medusa.sim import build_sim_environment
+    MEDUSA_SIM_AVAILABLE = True
+except ImportError:
+    build_sim_environment = None  # type: ignore
+    MEDUSA_SIM_AVAILABLE = False
 
 try:
     import tasks.config.slackbot as slackbot  # type: ignore
     SLACK_AVAILABLE = True
 except ImportError:
     SLACK_AVAILABLE = False
-
-
 # ---------------------------------------------------------------------------
 # Constants — transfer defaults
 # ---------------------------------------------------------------------------
@@ -47,36 +49,26 @@ TRANSFER_DEFAULTS: Dict[str, Any] = {
     "pump_id": "Pump",
     "draw_speed": 1.0,       # mL/min
     "dispense_speed": 1.0,   # mL/min
-
     "clean_count": 3,
-
     "rinse": False,
     "rinse_volume": 2.5,     # mL
     "rinse_source": "rinse_solvent",
-    "rinse_speed": 4.0, # mL/min
-
-
+    "rinse_speed": 4.0,      # mL/min
     "flush": False,
     "flush_speed": 4.0,      # mL/min
-    "flush_volume": 5.0, # mL
+    "flush_volume": 5.0,     # mL
 }
-
-
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-
 def parse_duration(s: str) -> float:
     """
     Parse a duration string into seconds.
     Supports formats: '1h', '30m', '45s', '1h30m', '1h30m45s', '2h15s', etc.
-
     Args:
         s: Duration string.
-
     Returns:
         Duration in seconds as a float.
-
     Raises:
         ValueError: If the string cannot be parsed.
     """
@@ -90,15 +82,12 @@ def parse_duration(s: str) -> float:
     seconds = float(m.group(3) or 0)
     return hours * 3600 + minutes * 60 + seconds
 
-
 def setup_logger(log_file: Optional[str], dry_run: bool) -> logging.Logger:
     """
     Configure and return the experiment logger.
-
     Args:
         log_file: Path to log file, or None for stdout only.
         dry_run: If True, prefix log messages with [DRY RUN].
-
     Returns:
         Configured Logger instance.
     """
@@ -107,23 +96,18 @@ def setup_logger(log_file: Optional[str], dry_run: bool) -> logging.Logger:
     fmt = "[%(asctime)s] %(levelname)s — %(message)s"
     datefmt = "%Y-%m-%d %H:%M:%S"
     formatter = logging.Formatter(fmt, datefmt=datefmt)
-
     ch = logging.StreamHandler(sys.stdout)
     ch.setFormatter(formatter)
     logger.addHandler(ch)
-
     if log_file:
         fh = logging.FileHandler(Path("logs") / log_file)
         fh.setFormatter(formatter)
         logger.addHandler(fh)
-
     return logger
-
 
 def slack_alert(message: str, logger: logging.Logger) -> None:
     """
     Send a Slack message if the integration is available, otherwise log a warning.
-
     Args:
         message: Message text.
         logger: Logger instance.
@@ -135,46 +119,35 @@ def slack_alert(message: str, logger: logging.Logger) -> None:
             logger.warning(f"Slack alert failed: {e}")
     else:
         logger.warning(f"Slack not available. Would have sent: {message}")
-
-
 # ---------------------------------------------------------------------------
 # YAML loading and validation
 # ---------------------------------------------------------------------------
-
 def load_yaml(path: Path) -> Dict:
     """Load and parse a YAML experiment file."""
     with open(path, "r") as f:
         return yaml.safe_load(f)
 
-
 def validate_yaml(cfg: Dict) -> List[str]:
     """
     Lightweight validation of the experiment YAML.
-
     Checks:
     - Required top-level keys present.
     - All stage names referenced in treatments exist in experiment.
     - All treatment entries have required fields.
     - All stage actions have required fields.
-
     Args:
         cfg: Parsed YAML dict.
-
     Returns:
         List of validation error strings. Empty list means valid.
     """
     errors = []
-
     for key in ("metadata", "experiment", "treatments"):
         if key not in cfg:
             errors.append(f"Missing required top-level key: '{key}'.")
-
     if errors:
         return errors  # Can't continue without structure
-
     # Collect valid stage names
     stage_names = {s["stage"] for s in cfg["experiment"]}
-
     # Validate experiment stages
     for stage in cfg["experiment"]:
         if "stage" not in stage:
@@ -186,7 +159,6 @@ def validate_yaml(cfg: Dict) -> List[str]:
                 parse_duration(stage["at"])
             except ValueError as e:
                 errors.append(str(e))
-
         for action in stage.get("actions", []):
             action_type = action.get("action")
             if action_type == "heat_stir":
@@ -203,7 +175,6 @@ def validate_yaml(cfg: Dict) -> List[str]:
             elif action_type == "manual_intervention":
                 if "message" not in action:
                     errors.append(f"manual_intervention in stage '{stage.get('stage')}' missing 'message'.")
-
     # Validate treatments
     for treatment in cfg.get("treatments", []):
         if "name" not in treatment:
@@ -230,22 +201,16 @@ def validate_yaml(cfg: Dict) -> List[str]:
                 errors.append(
                     f"Treatment '{treatment.get('name', '?')}' stage '{ts.get('stage', '?')}' missing 'volume'."
                 )
-
     return errors
-
-
 # ---------------------------------------------------------------------------
 # Experiment model
 # ---------------------------------------------------------------------------
-
 class Treatment:
     """
     Represents a single experimental treatment with its vials and per-stage transfer parameters.
     """
-
     def __init__(self, cfg: Dict, global_defaults: Dict):
         self.name: str = cfg["name"]
-
         # Resolve vial list
         if "vials" in cfg:
             self.vials: List[str] = list(cfg["vials"])
@@ -253,7 +218,6 @@ class Treatment:
             prefix = cfg["vial_prefix"]
             n = int(cfg["num_replicates"])
             self.vials = [f"{prefix}{i+1}" for i in range(n)]
-
         # Merge transfer params: global defaults -> treatment-level overrides
         treatment_overrides = {
             k: cfg[k]
@@ -261,14 +225,12 @@ class Treatment:
             if k in cfg
         }
         self.transfer_params: Dict[str, Any] = {**global_defaults, **treatment_overrides}
-
         # Build stage lookup: stage_name -> {source, volume}
         STAGE_OVERRIDABLE_PARAMS = {
             "clean_count", "flush_volume", "flush_speed",
             "rinse", "flush", "rinse_volume", "rinse_source", "rinse_speed",
             "draw_speed", "dispense_speed"
         }
-
         self.stages: Dict[str, Dict] = {
             s["stage"]: {
                 "source": s["source"],
@@ -285,112 +247,110 @@ class Treatment:
         """Returns merged transfer params + source/volume for the given stage."""
         return {**self.transfer_params, **self.stages[stage_name]}
 
-
 class ExperimentStage:
     """Represents a single named stage from the experiment section."""
-
     def __init__(self, cfg: Dict):
         self.name: str = cfg["stage"]
         self.offset_seconds: float = parse_duration(cfg["at"])
         self.actions: List[Dict] = cfg.get("actions", [])
-
-
 # ---------------------------------------------------------------------------
 # Core interpreter
 # ---------------------------------------------------------------------------
-
 class MedusaYAMLInterpreter:
     """
     Loads, validates, and executes a YAML experiment file against the MEDUSA platform.
-
     Args:
         yaml_path: Path to the YAML experiment file.
         dry_run: If True, no hardware commands are issued; actions are logged only.
+        sim: If True, run against the Medusa simulation environment instead of real hardware.
         output_path: If set, write compiled logical-action summary to this path.
         logger: Optional pre-configured logger.
     """
-
     def __init__(
         self,
         yaml_path: Path,
         dry_run: bool = False,
+        sim: bool = False,
         output_path: Optional[Path] = None,
         logger: Optional[logging.Logger] = None,
     ):
         self.yaml_path = yaml_path
         self.dry_run = dry_run
+        self.sim = sim
         self.output_path = output_path
-
         self.cfg = load_yaml(yaml_path)
         self.metadata = self.cfg.get("metadata", {})
-
         self.logger = logger or setup_logger(
             self.metadata.get("log_file"),
             dry_run=dry_run,
         )
-
         # Validate
         errors = validate_yaml(self.cfg)
         if errors:
             for e in errors:
                 self.logger.error(f"Validation error: {e}")
             raise ValueError(f"YAML validation failed with {len(errors)} error(s). See log for details.")
-
         # Parse stages and treatments
         self.stages: List[ExperimentStage] = sorted(
             [ExperimentStage(s) for s in self.cfg["experiment"]],
             key=lambda s: s.offset_seconds,
         )
-
         global_defaults = deepcopy(TRANSFER_DEFAULTS)
         # Allow metadata-level global default overrides
         for k in TRANSFER_DEFAULTS:
             if k in self.metadata:
                 global_defaults[k] = self.metadata[k]
-
         self.treatments: List[Treatment] = [
             Treatment(t, global_defaults)
             for t in self.cfg.get("treatments", [])
         ]
-
         self.medusa: Optional[Any] = None
+        self._sim_env: Optional[Any] = None  # MedusaSimulationEnvironment, held for snapshot()
         self._transfer_order: str = self.metadata.get("transfer_order", "replicate")
-
         # Compiled output accumulator
         self._compiled_stages: List[Dict] = []
 
     # ------------------------------------------------------------------
     # Public entry point
     # ------------------------------------------------------------------
-
     def run(self) -> None:
         """
         Execute the experiment. Blocks until all stages are complete.
         In dry-run mode, simulates timing without sleeping.
+        In sim mode, runs against the Medusa simulation environment.
         """
-        dry_tag = "[DRY RUN] " if self.dry_run else ""
-        self.logger.info(f"{dry_tag}Loading experiment: {self.metadata.get('name', self.yaml_path.name)}")
+        if self.sim:
+            mode_tag = "[SIM] "
+        elif self.dry_run:
+            mode_tag = "[DRY RUN] "
+        else:
+            mode_tag = ""
 
-        if not self.dry_run:
+        self.logger.info(f"{mode_tag}Loading experiment: {self.metadata.get('name', self.yaml_path.name)}")
+
+        if self.sim:
+            self._init_medusa_sim()
+        elif not self.dry_run:
             self._confirm_start()
             self._init_medusa()
 
         t0 = time.time()
-        self.logger.info(f"{dry_tag}Experiment start time: {datetime.now().isoformat()}")
+        self.logger.info(f"{mode_tag}Experiment start time: {datetime.now().isoformat()}")
 
         for stage in self.stages:
             self._wait_for_stage(stage, t0)
             self._run_stage(stage)
 
-        self.logger.info(f"{dry_tag}All stages complete.")
+        self.logger.info(f"{mode_tag}All stages complete.")
 
         if self.output_path:
             self._write_compiled_output()
+            if self.sim:
+                self._write_sim_snapshot()
 
     # ------------------------------------------------------------------
     # Initialisation helpers
     # ------------------------------------------------------------------
-
     def _confirm_start(self) -> None:
         """Prompt the user to confirm experiment metadata before live execution."""
         print("\n" + "="*60)
@@ -421,15 +381,32 @@ class MedusaYAMLInterpreter:
         )
         self.logger.info("Medusa hardware initialised.")
 
+    def _init_medusa_sim(self) -> None:
+        """
+        Instantiate Medusa against the simulation environment.
+        Registers all supported simulators (pumps, valves, hotplates, etc.) via the
+        'all_supported' profile, then builds a simulated Medusa from the graph file
+        specified in the experiment metadata.
+        """
+        if not MEDUSA_SIM_AVAILABLE:
+            raise ImportError(
+                "medusa.sim is not available. Cannot run in simulation mode. "
+                "Ensure the Medusa package includes simulation support."
+            )
+        graph_path = Path("/home/medusa/MEDUSA/tasks/" + self.metadata["graph_layout"])
+        self.logger.info(f"[SIM] Building simulation environment (profile=all_supported) for graph: {graph_path}")
+        self._sim_env = build_sim_environment(profile="all_supported")
+        self.medusa = self._sim_env.build_medusa(str(graph_path))
+        self.logger.info("[SIM] Medusa simulation environment initialised.")
+
     # ------------------------------------------------------------------
     # Stage scheduling
     # ------------------------------------------------------------------
-
     def _wait_for_stage(self, stage: ExperimentStage, t0: float) -> None:
         """
-        Block until the stage's scheduled time. In dry-run mode, skip sleep.
+        Block until the stage's scheduled time.
+        In dry-run or sim mode, skip sleep.
         Logs a warning if the stage is already overdue.
-
         Args:
             stage: The stage to wait for.
             t0: Experiment start time as a Unix timestamp.
@@ -437,9 +414,9 @@ class MedusaYAMLInterpreter:
         target = t0 + stage.offset_seconds
         now = time.time()
         remaining = target - now
-
+        skip_sleep = self.dry_run or self.sim
         if remaining > 0:
-            if not self.dry_run:
+            if not skip_sleep:
                 wake = datetime.fromtimestamp(target).strftime("%Y-%m-%d %H:%M:%S")
                 self.logger.info(
                     f"Waiting {timedelta(seconds=int(remaining))} for stage '{stage.name}' "
@@ -449,8 +426,9 @@ class MedusaYAMLInterpreter:
                 while time.time() < target:
                     time.sleep(min(30, target - time.time()))
             else:
+                mode_tag = "[SIM]" if self.sim else "[DRY RUN]"
                 self.logger.info(
-                    f"[DRY RUN] Would wait {timedelta(seconds=int(remaining))} for stage '{stage.name}'."
+                    f"{mode_tag} Would wait {timedelta(seconds=int(remaining))} for stage '{stage.name}'."
                 )
         else:
             overdue = timedelta(seconds=int(-remaining))
@@ -464,17 +442,20 @@ class MedusaYAMLInterpreter:
     # ------------------------------------------------------------------
     # Stage execution
     # ------------------------------------------------------------------
-
     def _run_stage(self, stage: ExperimentStage) -> None:
         """
         Execute all actions in a stage sequentially.
-
         Args:
             stage: The stage to execute.
         """
-        dry_tag = "[DRY RUN] " if self.dry_run else ""
-        self.logger.info(f"{dry_tag}--- BEGIN stage '{stage.name}' ---")
+        if self.sim:
+            mode_tag = "[SIM] "
+        elif self.dry_run:
+            mode_tag = "[DRY RUN] "
+        else:
+            mode_tag = ""
 
+        self.logger.info(f"{mode_tag}--- BEGIN stage '{stage.name}' ---")
         compiled_actions: List[Dict] = []
 
         for action in stage.actions:
@@ -494,8 +475,7 @@ class MedusaYAMLInterpreter:
             "at": self._seconds_to_duration_str(stage.offset_seconds),
             "actions": compiled_actions,
         })
-
-        self.logger.info(f"{dry_tag}--- END stage '{stage.name}' ---")
+        self.logger.info(f"{mode_tag}--- END stage '{stage.name}' ---")
 
     def _dispatch_action(
         self,
@@ -505,23 +485,21 @@ class MedusaYAMLInterpreter:
     ) -> Optional[List[Dict]]:
         """
         Route a single action dict to the appropriate handler.
-
         Args:
             action_type: The 'action' field value.
             action: Full action dict.
             stage_name: Current stage name (needed for execute_treatment).
-
         Returns:
             List of compiled logical action dicts, or None.
         """
         handlers = {
-            "execute_treatment": lambda: self._action_execute_treatment(stage_name),
-            "heat_stir":         lambda: self._action_heat_stir(action),
-            "transfer":          lambda: self._action_transfer(action),
-            "slack_alert":       lambda: self._action_slack_alert(action),
+            "execute_treatment":   lambda: self._action_execute_treatment(stage_name),
+            "heat_stir":           lambda: self._action_heat_stir(action),
+            "transfer":            lambda: self._action_transfer(action),
+            "slack_alert":         lambda: self._action_slack_alert(action),
             "manual_intervention": lambda: self._action_manual_intervention(action),
             "exchange_atmosphere": lambda: self._action_exchange_atmosphere_tbd(action),
-            "gas_connection":    lambda: self._action_gas_connection_tbd(action),
+            "gas_connection":      lambda: self._action_gas_connection_tbd(action),
         }
         handler = handlers.get(action_type)
         if handler is None:
@@ -532,23 +510,18 @@ class MedusaYAMLInterpreter:
     # ------------------------------------------------------------------
     # Action handlers — each returns a list of compiled action dicts
     # ------------------------------------------------------------------
-
     def _action_execute_treatment(self, stage_name: str) -> List[Dict]:
         """
         Dispatch transfers to all treatments active at this stage.
         Ordering is controlled by self._transfer_order.
-
         Args:
             stage_name: Current stage name.
-
         Returns:
             List of compiled transfer action dicts.
         """
         compiled = []
-
         # Build list of (treatment, vial_index) pairs for active treatments
         active = [t for t in self.treatments if t.participates_in(stage_name)]
-
         if not active:
             self.logger.info(f"No treatments active at stage '{stage_name}'.")
             return compiled
@@ -592,7 +565,6 @@ class MedusaYAMLInterpreter:
             source = params["source"]
             volume = params["volume"]
             transfer_params = {k: params[k] for k in TRANSFER_DEFAULTS}
-
             compiled_entry = {
                 "action": "transfer",
                 "treatment": treatment.name,
@@ -602,7 +574,6 @@ class MedusaYAMLInterpreter:
                 **transfer_params,
             }
             compiled.append(compiled_entry)
-
             self._execute_transfer(
                 source=source,
                 destination=vial,
@@ -610,7 +581,6 @@ class MedusaYAMLInterpreter:
                 transfer_params=transfer_params,
                 label=f"[treatment={treatment.name}, vial={vial}]",
             )
-
         return compiled
 
     def _execute_transfer(
@@ -622,17 +592,17 @@ class MedusaYAMLInterpreter:
         label: str = "",
     ) -> None:
         """
-        Execute a single volumetric transfer, or log it in dry-run mode.
-
+        Execute a single volumetric transfer, or log it in dry-run/sim mode.
+        In sim mode, hardware calls are issued against simulated drivers — this method
+        behaves identically to live mode from the interpreter's perspective; the
+        simulation layer intercepts at the driver level.
         Flush is handled by passing flush and flush speed to transfer_volumetric.
-        Manually controlled flushes
-        
+        Manually controlled flushes.
         Note: flush_volume is used as the flush volume per flush cycle by passing it
         as the volume argument to the internal flush calls within transfer_volumetric.
         The Medusa.transfer_volumetric flush parameter accepts a count; the flush volume
         is the transfer volume itself. For a dedicated flush volume, this would require
         a Medusa extension — currently flush reuses transfer volume.
-
         Args:
             source: Source vessel node ID.
             destination: Destination vessel node ID.
@@ -640,16 +610,21 @@ class MedusaYAMLInterpreter:
             transfer_params: Dict of pump/speed/flush settings.
             label: Human-readable label for logging.
         """
-        dry_tag = "[DRY RUN] " if self.dry_run else ""
+        if self.sim:
+            mode_tag = "[SIM] "
+        elif self.dry_run:
+            mode_tag = "[DRY RUN] "
+        else:
+            mode_tag = ""
+
         rinse_info = ""
         flush_info = ""
         if transfer_params['rinse']:
             rinse_info = f"rinse_volume={transfer_params['rinse_volume']} mL, rinse_speed={transfer_params['rinse_speed']} mL/min, "
         if transfer_params['flush']:
             flush_info = f"flush_volume={transfer_params['flush_volume']} mL, flush_speed={transfer_params['flush_speed']} mL/min"
-
         self.logger.info(
-            f"{dry_tag}Transfer {label}: {volume} mL from '{source}' -> '{destination}' | "
+            f"{mode_tag}Transfer {label}: {volume} mL from '{source}' -> '{destination}' | "
             f"draw_speed={transfer_params['draw_speed']} mL/min, "
             f"dispense_speed={transfer_params['dispense_speed']} mL/min, "
             f"clean_count={transfer_params['clean_count']}, "
@@ -662,74 +637,78 @@ class MedusaYAMLInterpreter:
             transfer_params['rinse_speed'] = (transfer_params['rinse_speed'], transfer_params['rinse_speed'])
         if not isinstance(transfer_params['flush_speed'], tuple):
             transfer_params['flush_speed'] = (transfer_params['flush_speed'], transfer_params['flush_speed'])
-        if not self.dry_run: 
-            assert self.medusa is not None # type checker
-            # Set the active pump
-            # self.medusa.pump = transfer_params["pump_id"]
-            transfer_type = "liquid"
-            if source == "Gas Reservoir Vessel":
-                transfer_type = "gas"
-            self.medusa.transfer_volumetric(
-                pump_id = transfer_params["pump_id"],
-                source=source,
-                destination=destination,
-                volume=volume,
-                transfer_type=transfer_type,
-                draw_speed=transfer_params["draw_speed"],
-                dispense_speed=transfer_params["dispense_speed"],
-                flush=0, # disable built in flush, we have manual flush
-                post_rinse=0,
-                pre_rinse=0
-            )
-            for _ in range(transfer_params['clean_count']):
-                if transfer_params['rinse']:
-                    self.medusa.transfer_volumetric(
-                        pump_id = transfer_params["pump_id"],
-                        source= transfer_params["rinse_source"],
-                        destination=destination,
-                        volume= transfer_params["rinse_volume"],
-                        transfer_type="liquid",
-                        draw_speed=transfer_params["rinse_speed"][0],
-                        dispense_speed=transfer_params["rinse_speed"][1],
-                        flush=0,
-                        post_rinse=0,
-                        pre_rinse=0
-                    )
-                if transfer_params["flush"]:
-                    self.medusa.transfer_volumetric(
-                        pump_id = transfer_params["pump_id"],
-                        source= "Gas Reservoir Vessel", 
-                        destination=destination,
-                        volume= transfer_params["flush_volume"],
-                        transfer_type="gas",
-                        draw_speed=transfer_params["flush_speed"][0],
-                        dispense_speed=transfer_params["flush_speed"][1],
-                        flush=0,
-                        post_rinse=0,
-                        pre_rinse=0
-                    )
+
+        # In dry-run mode only, skip all hardware calls. In sim mode, self.medusa is
+        # a simulated instance — calls proceed normally and are intercepted by sim drivers.
+        if self.dry_run:
+            return
+
+        assert self.medusa is not None  # type checker
+        transfer_type = "liquid"
+        if source == "Gas Reservoir Vessel":
+            transfer_type = "gas"
+        self.medusa.transfer_volumetric(
+            pump_id=transfer_params["pump_id"],
+            source=source,
+            destination=destination,
+            volume=volume,
+            transfer_type=transfer_type,
+            draw_speed=transfer_params["draw_speed"],
+            dispense_speed=transfer_params["dispense_speed"],
+            flush=0,       # disable built-in flush; manual flush handled below
+            post_rinse=0,
+            pre_rinse=0,
+        )
+        for _ in range(transfer_params['clean_count']):
+            if transfer_params['rinse']:
+                self.medusa.transfer_volumetric(
+                    pump_id=transfer_params["pump_id"],
+                    source=transfer_params["rinse_source"],
+                    destination=destination,
+                    volume=transfer_params["rinse_volume"],
+                    transfer_type="liquid",
+                    draw_speed=transfer_params["rinse_speed"][0],
+                    dispense_speed=transfer_params["rinse_speed"][1],
+                    flush=0,
+                    post_rinse=0,
+                    pre_rinse=0,
+                )
+            if transfer_params["flush"]:
+                self.medusa.transfer_volumetric(
+                    pump_id=transfer_params["pump_id"],
+                    source="Gas Reservoir Vessel",
+                    destination=destination,
+                    volume=transfer_params["flush_volume"],
+                    transfer_type="gas",
+                    draw_speed=transfer_params["flush_speed"][0],
+                    dispense_speed=transfer_params["flush_speed"][1],
+                    flush=0,
+                    post_rinse=0,
+                    pre_rinse=0,
+                )
 
     def _action_heat_stir(self, action: Dict) -> List[Dict]:
         """
         Set hotplate temperature and stir speed.
-
         Args:
             action: Action dict with 'hotplate', 'temp', 'rpm'.
-
         Returns:
             List with one compiled action dict.
         """
         hotplate = action["hotplate"]
         temp = int(action["temp"])
         rpm = int(action["rpm"])
-        heat = temp > 0
-        stir = rpm > 0
 
-        dry_tag = "[DRY RUN] " if self.dry_run else ""
+        if self.sim:
+            mode_tag = "[SIM] "
+        elif self.dry_run:
+            mode_tag = "[DRY RUN] "
+        else:
+            mode_tag = ""
+
         self.logger.info(
-            f"{dry_tag}heat_stir: hotplate='{hotplate}', temp={temp}°C, rpm={rpm}"
+            f"{mode_tag}heat_stir: hotplate='{hotplate}', temp={temp}°C, rpm={rpm}"
         )
-
         if not self.dry_run:
             # heat_stir in Medusa.py operates on a vessel, not directly on a hotplate.
             # The hotplate lookup is automatic. If the YAML specifies the hotplate node
@@ -743,34 +722,28 @@ class MedusaYAMLInterpreter:
                 # stir=stir,
                 rpm=rpm,
             )
-
         return [{"action": "heat_stir", "hotplate": hotplate, "temp": temp, "rpm": rpm}]
 
     def _action_transfer(self, action: Dict) -> List[Dict]:
         """
         One-off explicit transfer (not treatment-driven).
-
         Args:
             action: Action dict with 'source', 'destination', 'volume_mL', and optional transfer overrides.
-
         Returns:
             List with one compiled action dict.
         """
         source = action["source"]
         destination = action["destination"]
         volume = float(action["volume_mL"])
-
         # One-off transfers use global defaults; no treatment-level overrides apply
         transfer_params = {k: action.get(k, TRANSFER_DEFAULTS[k]) for k in TRANSFER_DEFAULTS}
-
         self._execute_transfer(
             source=source,
             destination=destination,
             volume=volume,
             transfer_params=transfer_params,
-            label=f"[one-off]",
+            label="[one-off]",
         )
-
         return [{
             "action": "transfer",
             "source": source,
@@ -782,58 +755,56 @@ class MedusaYAMLInterpreter:
     def _action_slack_alert(self, action: Dict) -> List[Dict]:
         """
         Send a Slack message.
-
         Args:
             action: Action dict with 'message'.
-
         Returns:
             List with one compiled action dict.
         """
         message = action["message"]
-        dry_tag = "[DRY RUN] " if self.dry_run else ""
-        self.logger.info(f"{dry_tag}slack_alert: {message}")
-
-        if not self.dry_run:
+        if self.sim:
+            mode_tag = "[SIM] "
+        elif self.dry_run:
+            mode_tag = "[DRY RUN] "
+        else:
+            mode_tag = ""
+        self.logger.info(f"{mode_tag}slack_alert: {message}")
+        if not self.dry_run and not self.sim:
             slack_alert(message, self.logger)
-
         return [{"action": "slack_alert", "message": message}]
 
     def _action_manual_intervention(self, action: Dict) -> List[Dict]:
         """
         Pause execution and wait for keyboard confirmation.
-
+        Skipped automatically in sim mode.
         Args:
             action: Action dict with 'message'.
-
         Returns:
             List with one compiled action dict.
         """
         message = action["message"]
-        self.logger.info(f"MANUAL INTERVENTION REQUIRED: {message}")
-
-        if not self.dry_run:
-            print(f"\n{'='*60}")
-            print(f"  ⚠️  MANUAL INTERVENTION REQUIRED")
-            print(f"  {message}")
-            print(f"{'='*60}")
-            input("  Press Enter to continue...")
-            self.logger.info("Manual intervention acknowledged. Continuing.")
-
+        if self.sim:
+            self.logger.info(f"[SIM] Skipping manual_intervention: {message}")
+        else:
+            self.logger.info(f"MANUAL INTERVENTION REQUIRED: {message}")
+            if not self.dry_run:
+                print(f"\n{'='*60}")
+                print(f"  ⚠️  MANUAL INTERVENTION REQUIRED")
+                print(f"  {message}")
+                print(f"{'='*60}")
+                input("  Press Enter to continue...")
+                self.logger.info("Manual intervention acknowledged. Continuing.")
         return [{"action": "manual_intervention", "message": message}]
 
     # ------------------------------------------------------------------
     # TBD gas actions
     # ------------------------------------------------------------------
-
     def _action_exchange_atmosphere_tbd(self, action: Dict) -> List[Dict]:
         """
         TBD: Exchange atmosphere of vessel(s) via relay-controlled gas/vacuum lines.
         Gas handling approach (schlenk vs pump-based, vessel targeting) to be
         determined once hardware configuration is finalised.
-
         Args:
             action: Action dict (structure TBD).
-
         Returns:
             List with one compiled placeholder action dict.
         """
@@ -847,10 +818,8 @@ class MedusaYAMLInterpreter:
         """
         TBD: Open or close individual gas/vacuum relay connections to a vessel.
         Exact relay mapping and valve logic to be determined once hardware is set up.
-
         Args:
             action: Action dict (structure TBD).
-
         Returns:
             List with one compiled placeholder action dict.
         """
@@ -863,7 +832,6 @@ class MedusaYAMLInterpreter:
     # ------------------------------------------------------------------
     # Compiled output
     # ------------------------------------------------------------------
-
     def _write_compiled_output(self) -> None:
         """
         Write a fully resolved logical-action summary YAML to self.output_path.
@@ -878,16 +846,36 @@ class MedusaYAMLInterpreter:
             },
             "stages": self._compiled_stages,
         }
-
         with open(self.output_path, "w") as f:
             yaml.dump(output, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
-
         self.logger.info(f"Compiled output written to: {self.output_path}")
+
+    def _write_sim_snapshot(self) -> None:
+        """
+        Write the simulation event snapshot to a JSON file alongside --output.
+        Only called when both --sim and --output are active.
+
+        The snapshot file is named <output_stem>_sim_snapshot.json and placed in
+        the same directory as the compiled output YAML.
+
+        TODO: Also write the snapshot when --sim is given without --output, using
+        an auto-generated path like sim_snapshot_<timestamp>.json.
+        """
+        if self._sim_env is None:
+            self.logger.warning("[SIM] Snapshot requested but sim environment is not initialised. Skipping.")
+            return
+
+        snapshot = self._sim_env.snapshot()
+        snapshot_path = self.output_path.parent / f"{self.output_path.stem}_sim_snapshot.json"
+
+        with open(snapshot_path, "w") as f:
+            json.dump(snapshot, f, indent=2, default=str)
+
+        self.logger.info(f"[SIM] Simulation snapshot written to: {snapshot_path}")
 
     # ------------------------------------------------------------------
     # Utility
     # ------------------------------------------------------------------
-
     @staticmethod
     def _seconds_to_duration_str(seconds: float) -> str:
         """Convert seconds back to a human-readable duration string."""
@@ -903,36 +891,50 @@ class MedusaYAMLInterpreter:
         if s or not parts:
             parts.append(f"{s}s")
         return "".join(parts)
-
-
 # ---------------------------------------------------------------------------
 # CLI entry point
 # ---------------------------------------------------------------------------
-
 def main():
     parser = argparse.ArgumentParser(
         description="MEDUSA YAML experiment interpreter.",
         formatter_class=argparse.RawDescriptionHelpFormatter,
         epilog="""
 Examples:
-  python3 run_yaml.py experiment.yaml
-  python3 run_yaml.py experiment.yaml --dry-run
-  python3 run_yaml.py experiment.yaml --dry-run --output compiled.yaml
+  python3 experimentrunner.py experiment.yaml
+  python3 experimentrunner.py experiment.yaml --dry-run
+  python3 experimentrunner.py experiment.yaml --dry-run --output compiled.yaml
+  python3 experimentrunner.py experiment.yaml --sim
+  python3 experimentrunner.py experiment.yaml --sim --output compiled.yaml
         """,
     )
     parser.add_argument("yaml_file", type=Path, help="Path to experiment YAML file.")
-    parser.add_argument(
+
+    mode_group = parser.add_mutually_exclusive_group()
+    mode_group.add_argument(
         "--dry-run",
         action="store_true",
         default=False,
-        help="Simulate execution without issuing hardware commands.",
+        help="Simulate execution without issuing any hardware commands.",
     )
+    mode_group.add_argument(
+        "--sim",
+        action="store_true",
+        default=False,
+        help=(
+            "Run against the Medusa simulation environment. Hardware drivers are "
+            "replaced with simulators; timing is not enforced. Requires medusa.sim."
+        ),
+    )
+
     parser.add_argument(
         "--output",
         type=Path,
         default=None,
         metavar="FILE",
-        help="Write compiled logical-action summary to FILE (YAML format).",
+        help=(
+            "Write compiled logical-action summary to FILE (YAML format). "
+            "When --sim is active, also writes a <FILE>_sim_snapshot.json alongside it."
+        ),
     )
     args = parser.parse_args()
 
@@ -943,10 +945,10 @@ Examples:
     interpreter = MedusaYAMLInterpreter(
         yaml_path=args.yaml_file,
         dry_run=args.dry_run,
+        sim=args.sim,
         output_path=args.output,
     )
     interpreter.run()
-
 
 if __name__ == "__main__":
     main()
