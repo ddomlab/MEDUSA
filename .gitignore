@@ -1,6 +1,10 @@
 # Mac
 .DS_Store
 
+#Tasks
+tasks/
+tasks_yaml/
+
 # IDEs
 .idea
 .vscode
