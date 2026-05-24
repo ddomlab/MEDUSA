@@ -12,11 +12,11 @@ from pathlib import Path
 from datetime import datetime, timedelta
 from typing import Dict, List, Optional
 from themachine_pycontrol import Medusa
-import slackbot
+import config.slackbot as slackbot
 # =============================================================================
 # CONFIGURATION - Edit these values as needed
 # =============================================================================
-
+SIMULATION = True
 # Timing parameters (in seconds)
 TIMING = {
     "hours_24": 24 * 60 * 60,  # 24 hours in seconds
@@ -27,7 +27,7 @@ TIMING = {
 # Temperature settings (in °C)
 TEMPERATURES = {
     "reaction": 80,
-    "room": 25,
+    "room": 0,
 }
 
 # Stirring speed (in rpm)
@@ -37,8 +37,8 @@ STIRRING = {
 
 # Transfer settings
 TRANSFER = {
-    "draw_speed": 3,      # mL/min
-    "dispense_speed": 3,  # mL/min
+    "draw_speed": 1,      # mL/min
+    "dispense_speed": 1,  # mL/min
     "flush_count": 3,     # Number of gas flushes after transfer
     "prime_volume": 0.5,  # mL to prime lines
 }
@@ -56,26 +56,26 @@ NUM_REPLICATES = 3
 # Format: {condition_name: {vial_prefix: str, schedule: [(delay_hours, volume_mL), ...]}}
 # delay_hours = 0 means initial transfer
 REACTION_CONDITIONS = {
-    "100": {
-        "vials": [f"100Vial{n+1}" for n in range(NUM_REPLICATES)],
-        "schedule": [
-            (0, 3.0),  # Initial: 3.0 mL Stock B
-        ],
-    },
-    "50/50": {
-        "vials": [f"50Vial{n+1}" for n in range(NUM_REPLICATES)],
-        "schedule": [
-            (0, 1.5),   # Initial: 1.5 mL Stock B
-            (24, 1.5),  # After 24h: 1.5 mL Stock B
-        ],
-    },
-    "90/10": {
-        "vials": [f"9010Vial{n+1}" for n in range(NUM_REPLICATES)],
-        "schedule": [
-            (0, 2.7),   # Initial: 2.7 mL Stock B
-            (24, 0.3),  # After 24h: 0.3 mL Stock B
-        ],
-    },
+    # "100": {
+    #     "vials": [f"100Vial{n+1}" for n in range(NUM_REPLICATES)],
+    #     "schedule": [
+    #         (0, 3.0),  # Initial: 3.0 mL Stock B
+    #     ],
+    # },
+    # "50/50": {
+    #     "vials": [f"50Vial{n+1}" for n in range(NUM_REPLICATES)],
+    #     "schedule": [
+    #         (0, 1.5),   # Initial: 1.5 mL Stock B
+    #         (24, 1.5),  # After 24h: 1.5 mL Stock B
+    #     ],
+    # },
+    # "90/10": {
+    #     "vials": [f"9010Vial{n+1}" for n in range(NUM_REPLICATES)],
+    #     "schedule": [
+    #         (0, 2.7),   # Initial: 2.7 mL Stock B
+    #         (24, 0.3),  # After 24h: 0.3 mL Stock B
+    #     ],
+    # },
     "90/5/5": {
         "vials": [f"9055Vial{n+1}" for n in range(NUM_REPLICATES)],
         "schedule": [
@@ -131,7 +131,7 @@ def prime_line(medusa: Medusa, source: str) -> None:
 
 def transfer_to_vial(medusa: Medusa, source: str, vial: str, volume: float) -> None:
     """Transfer liquid from source to a vial."""
-    notify(f"Transferring {volume} mL from {source} to {vial}")
+    # notify(f"Transferring {volume} mL from {source} to {vial}")
     if DRY_RUN:
         notify("  [DRY RUN] Would transfer")
         return
@@ -143,7 +143,17 @@ def transfer_to_vial(medusa: Medusa, source: str, vial: str, volume: float) -> N
         volume=volume,
         draw_speed=TRANSFER["draw_speed"],
         dispense_speed=TRANSFER["dispense_speed"],
-        flush=TRANSFER["flush_count"],
+        # flush=TRANSFER["flush_count"],
+    )
+    for i in range(TRANSFER["flush_count"]):
+        medusa.transfer_volumetric(
+        pump_id="Pump",
+        transfer_type="gas",
+        source="Gas Reservoir Vessel",
+        destination=vial,
+        volume=2.5,
+        draw_speed=4,
+        dispense_speed=4
     )
 
 
@@ -206,9 +216,8 @@ def run_experiment(medusa: Medusa) -> None:
     """Execute the full experiment protocol."""
     
     experiment_start = datetime.now()
-    notify("=" * 60)
-    notify("EXPERIMENT STARTED")
-    notify("=" * 60)
+    div: str = "=" * 60
+    notify(div + "\nEXPERIMENT STARTED\n" + div)
     
     # Build the transfer schedule
     schedule = build_schedule()
@@ -317,6 +326,12 @@ if __name__ == "__main__":
     handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
     logger.addHandler(handler)
     
+    # Add file logging with timestamp
+    log_filename = f"experiment_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
+    file_handler = logging.FileHandler(log_filename)
+    file_handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
+    logger.addHandler(file_handler)
+    
     # Print experiment summary
     print_experiment_summary()
     
@@ -340,7 +355,7 @@ if __name__ == "__main__":
     medusa = None
     if not DRY_RUN:
         try:
-            medusa = Medusa(CONFIG_PATH)
+            medusa=Medusa(CONFIG_PATH,logger=logger)
             notify("Medusa initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize Medusa: {e}")
