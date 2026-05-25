@@ -57,6 +57,7 @@ TRANSFER_DEFAULTS: Dict[str, Any] = {
     "flush": False,
     "flush_speed": 4.0,      # mL/min
     "flush_volume": 5.0,     # mL
+    "consider_dead_volume": False,  # Whether to consider dead volume in transfers
 }
 # ---------------------------------------------------------------------------
 # Helpers
@@ -295,13 +296,13 @@ class MedusaYAMLInterpreter:
             [ExperimentStage(s) for s in self.cfg["experiment"]],
             key=lambda s: s.offset_seconds,
         )
-        global_defaults = deepcopy(TRANSFER_DEFAULTS)
+        self._global_defaults = deepcopy(TRANSFER_DEFAULTS)
         # Allow metadata-level global default overrides
         for k in TRANSFER_DEFAULTS:
             if k in self.metadata:
-                global_defaults[k] = self.metadata[k]
+                self._global_defaults[k] = self.metadata[k]
         self.treatments: List[Treatment] = [
-            Treatment(t, global_defaults)
+            Treatment(t, self._global_defaults)
             for t in self.cfg.get("treatments", [])
         ]
         self.medusa: Optional[Any] = None
@@ -655,11 +656,12 @@ class MedusaYAMLInterpreter:
             transfer_type=transfer_type,
             draw_speed=transfer_params["draw_speed"],
             dispense_speed=transfer_params["dispense_speed"],
-            consider_dead_volume=True,
+            consider_dead_volume=transfer_params.get("consider_dead_volume", False),
             flush=0,       # disable built-in flush; manual flush handled below
             post_rinse=0,
             pre_rinse=0,
         )
+        self.logger.info(f"{transfer_params['consider_dead_volume']} consideration enabled for this transfer.")
         for _ in range(transfer_params['clean_count']):
             if transfer_params['rinse']:
                 self.medusa.transfer_volumetric(
@@ -736,8 +738,7 @@ class MedusaYAMLInterpreter:
         source = action["source"]
         destination = action["destination"]
         volume = float(action["volume_mL"])
-        # One-off transfers use global defaults; no treatment-level overrides apply
-        transfer_params = {k: action.get(k, TRANSFER_DEFAULTS[k]) for k in TRANSFER_DEFAULTS}
+        transfer_params = {k: action.get(k, self._global_defaults[k]) for k in TRANSFER_DEFAULTS}
         self._execute_transfer(
             source=source,
             destination=destination,
