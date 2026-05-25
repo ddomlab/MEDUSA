@@ -372,7 +372,7 @@ class MedusaYAMLInterpreter:
         """Instantiate the Medusa hardware object."""
         if Medusa is None:
             raise ImportError("Medusa package is not available. Cannot run in live mode.")
-        graph_path = Path("/home/medusa/MEDUSA/tasks/" + self.metadata["graph_layout"])
+        graph_path = Path(__file__).parent / "tasks" / self.metadata["graph_layout"]
         # defaults_path = str(graph_path.parent / Path("default_settings"))  # GraphDefaults.json expected alongside graph
         self.medusa = Medusa(
             graph_layout=graph_path,
@@ -393,7 +393,7 @@ class MedusaYAMLInterpreter:
                 "medusa.sim is not available. Cannot run in simulation mode. "
                 "Ensure the Medusa package includes simulation support."
             )
-        graph_path = Path("/home/medusa/MEDUSA/tasks/" + self.metadata["graph_layout"])
+        graph_path = Path(__file__).parent / "tasks" / self.metadata["graph_layout"]
         self.logger.info(f"[SIM] Building simulation environment (profile=all_supported) for graph: {graph_path}")
         self._sim_env = build_sim_environment(profile="all_supported")
         self.medusa = self._sim_env.build_medusa(str(graph_path))
