@@ -650,11 +650,12 @@ class MedusaYAMLInterpreter:
         self.medusa.transfer_volumetric(
             pump_id=transfer_params["pump_id"],
             source=source,
-            destination=destination,
+            target=destination,
             volume=volume,
             transfer_type=transfer_type,
             draw_speed=transfer_params["draw_speed"],
             dispense_speed=transfer_params["dispense_speed"],
+            consider_dead_volume=True,
             flush=0,       # disable built-in flush; manual flush handled below
             post_rinse=0,
             pre_rinse=0,
@@ -664,7 +665,7 @@ class MedusaYAMLInterpreter:
                 self.medusa.transfer_volumetric(
                     pump_id=transfer_params["pump_id"],
                     source=transfer_params["rinse_source"],
-                    destination=destination,
+                    target=destination,
                     volume=transfer_params["rinse_volume"],
                     transfer_type="liquid",
                     draw_speed=transfer_params["rinse_speed"][0],
@@ -677,7 +678,7 @@ class MedusaYAMLInterpreter:
                 self.medusa.transfer_volumetric(
                     pump_id=transfer_params["pump_id"],
                     source="Gas Reservoir Vessel",
-                    destination=destination,
+                    target=destination,
                     volume=transfer_params["flush_volume"],
                     transfer_type="gas",
                     draw_speed=transfer_params["flush_speed"][0],
