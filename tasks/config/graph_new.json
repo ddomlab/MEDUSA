@@ -1,0 +1,234 @@
+{
+  "nodes": [
+    {
+      "type": "TecanXCPump",
+      "name": "Pump",
+      "settings": {
+        "com_port": "/dev/ttyUSB0",
+        "address": 0,
+        "syringe_volume": 1e-3,
+        "num_valve_port": 12,
+        "init_valve": 1,
+        "out_valve": 1
+      }
+    },
+    {
+      "type": "Val/dev/ttyUSB0SelectionValve",
+      "name": "Valve1",
+      "settings": {
+        "com_port": "/dev/ttyUSB0",
+        "num_port": 10
+      }
+    },
+    {
+      "type":   "IKAHotplate",
+      "name":   "Hotplate",
+      "settings": {
+        "com_port": "/dev/ttyUSB07",
+        "max_temp": 130,
+        "max_rpm": 1000
+      }
+    },
+    {
+      "type": "R421B16Relay",
+      "name": "Relay1",
+      "settings": {
+        "com_port": "/dev/ttyUSB0",
+        "address": 1,
+        "channel": 1
+      }
+    },
+    {
+      "type": "R421B16Relay",
+      "name": "Relay2",
+      "settings": {
+        "com_port": "/dev/ttyUSB0",
+        "address": 1,
+        "channel": 2
+      }
+    },
+    {
+      "type": "R421B16Relay",
+      "name": "Relay3",
+      "settings": {
+        "com_port": "/dev/ttyUSB0",
+        "address": 1,
+        "channel": 3
+      }
+    },
+    {
+      "type": "R421B16Relay",
+      "name": "Relay4",
+      "settings": {
+        "com_port": "/dev/ttyUSB0",
+        "address": 1,
+        "channel": 4
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Stock1",
+      "settings": {
+        "max_volume": 5,
+        "addable": true,
+        "removable": true,
+        "/dev/ttyUSB0ntent": "water"
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Vial1",
+      "settings": {
+        "max_volume": 5,
+        "addable": true,
+        "removable": true,
+        "current_volume": 2,
+        "/dev/ttyUSB0ntent": "water"
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Vial2",
+      "settings": {
+        "max_volume": 5,
+        "addable": true,
+        "removable": true,
+        "current_volume": 2,
+        "/dev/ttyUSB0ntent": "ACN"
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Gas Reservoir Vessel",
+      "settings": {
+        "max_volume": 1e6,
+        "addable": false,
+        "removable": true,
+        "current_volume": 1e6
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Vacuum Reservoir Vessel",
+      "settings": {
+        "max_volume": 1e6,
+        "addable": true,
+        "removable": false,
+        "current_volume": 0
+      }
+    },
+    {
+      "type": "Vessel",
+      "name": "Waste Vessel",
+      "settings": {
+        "max_volume": 1000,
+        "addable": true,
+        "removable": false,
+        "current_volume": 0
+      }
+    }
+
+  ],
+  "links": [
+    {
+      "type": "volumetric",
+      "source": "Pump",
+      "source_port": 2,
+      "target": "Stock1"
+    },
+    {
+      "type": "volumetric",
+      "source": "Pump",
+      "source_port": 5,
+      "target": "Valve1"
+    },
+    {
+      "type": "volumetric",
+      "source": "Valve1",
+      "source_port": 1,
+      "target": "Vial1"
+    },
+    {
+      "type": "volumetric",
+      "source": "Valve1",
+      "source_port": 2,
+      "target": "Vial2"
+    },
+    {
+      "type": "volumetric",
+      "source": "Pump",
+      "source_port": 12,
+      "target": "Waste Vessel"
+    },
+    {
+      "type": "volumetric",
+      "source": "Valve1",
+      "source_port": 10,
+      "target": "Waste Vessel"
+    },
+    {
+      "type": "volumetric",
+      "source": "Pump",
+      "source_port": 7,
+      "target": "Gas Reservoir Vessel"
+    },
+    {
+      "type": "gas",
+      "source": "Vial1",
+      "source_port": 0,
+      "target": "Relay1"
+    },
+    {
+      "type": "gas",
+      "source": "Vial1",
+      "source_port": 0,
+      "target": "Relay2"
+    },
+    {
+      "type": "gas",
+      "source": "Relay1",
+      "source_port": 0,
+      "target": "Gas Reservoir Vessel"
+    },
+    {
+      "type": "gas",
+      "source": "Relay2",
+      "source_port": 0,
+      "target": "Vacuum Reservoir Vessel"
+    },
+    {
+      "type": "gas",
+      "source": "Vial2",
+      "source_port": 0,
+      "target": "Relay3"
+    },
+    {
+      "type": "gas",
+      "source": "Vial2",
+      "source_port": 0,
+      "target": "Relay4"
+    },
+    {
+      "type": "gas",
+      "source": "Relay3",
+      "source_port": 0,
+      "target": "Gas Reservoir Vessel"
+    },
+    {
+      "type": "gas",
+      "source": "Relay4",
+      "source_port": 0,
+      "target": "Vacuum Reservoir Vessel"
+    },
+    {
+      "type": "thermal",
+      "source": "Hotplate",
+      "target": "Vial1"
+    },
+    {
+      "type": "thermal",
+      "source": "Hotplate",
+      "target": "Vial2"
+    }
+  ]
+}

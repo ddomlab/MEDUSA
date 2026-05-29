@@ -2,7 +2,7 @@ import logging
 from pathlib import Path
 from themachine_pycontrol import Medusa
 from themachine_pycontrol import MedusaDesigner
-import tasks.config.slackbot as slackbot
+import slackbot
 import logging
 import time
 from datetime import datetime
