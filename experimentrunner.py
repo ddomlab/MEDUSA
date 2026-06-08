@@ -281,10 +281,12 @@ class MedusaYAMLInterpreter:
         self.output_path = output_path
         self.cfg = load_yaml(yaml_path)
         self.metadata = self.cfg.get("metadata", {})
-        self.logger = logger or setup_logger(
-            self.metadata.get("log_file"),
-            dry_run=dry_run,
+        log_file = self.metadata.get("log_file") or (
+            re.sub(r"[^\w\-]", "_", self.metadata.get("name", "experiment"))
+            + datetime.now().strftime("_%y-%m-%d-%H:%M")
+            + ".log"
         )
+        self.logger = logger or setup_logger(log_file, dry_run=dry_run)
         # Validate
         errors = validate_yaml(self.cfg)
         if errors:
