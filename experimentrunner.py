@@ -499,8 +499,8 @@ class MedusaYAMLInterpreter:
             "transfer":            lambda: self._action_transfer(action),
             "slack_alert":         lambda: self._action_slack_alert(action),
             "manual_intervention": lambda: self._action_manual_intervention(action),
-            "exchange_atmosphere": lambda: self._action_exchange_atmosphere_tbd(action),
-            "gas_connection":      lambda: self._action_gas_connection_tbd(action),
+            "exchange_atmosphere": lambda: self._action_exchange_atmosphere(action),
+            "gas_connection":      lambda: self._action_gas_connection(action),
         }
         handler = handlers.get(action_type)
         if handler is None:
@@ -800,36 +800,88 @@ class MedusaYAMLInterpreter:
     # ------------------------------------------------------------------
     # TBD gas actions
     # ------------------------------------------------------------------
-    def _action_exchange_atmosphere_tbd(self, action: Dict) -> List[Dict]:
+    def _action_exchange_atmosphere(self, action: Dict) -> List[Dict]:
         """
-        TBD: Exchange atmosphere of vessel(s) via relay-controlled gas/vacuum lines.
-        Gas handling approach (schlenk vs pump-based, vessel targeting) to be
-        determined once hardware configuration is finalised.
-        Args:
-            action: Action dict (structure TBD).
-        Returns:
-            List with one compiled placeholder action dict.
-        """
-        self.logger.warning(
-            "exchange_atmosphere: action parsed but NOT executed. "
-            "Gas handling via relay is TBD pending hardware setup."
-        )
-        return [{"action": "exchange_atmosphere", "status": "TBD", **{k: v for k, v in action.items() if k != "action"}}]
+        Exchange the atmosphere of a vessel using atmos_change.
 
-    def _action_gas_connection_tbd(self, action: Dict) -> List[Dict]:
+        YAML keys:
+            vessel (str): target vessel node ID
+            cycles (int, optional): exchange iterations for pump/schlenk methods (default 3)
+            method (str, optional): "auto" | "pump" | "schlenk" | "flush" (default "auto")
+            pump_id (str, optional): overrides defaults["pump"]
+            volume_mL (float, optional): mL per pump cycle; defaults to one syringe stroke
+            speed (float, optional): mL/min draw+dispense speed for pump method
+            delay (float, optional): seconds hold per evacuation/refill step (default 5)
+            flush_time (float, optional): seconds of gas flush for flush method; defaults to delay
         """
-        TBD: Open or close individual gas/vacuum relay connections to a vessel.
-        Exact relay mapping and valve logic to be determined once hardware is set up.
-        Args:
-            action: Action dict (structure TBD).
-        Returns:
-            List with one compiled placeholder action dict.
-        """
-        self.logger.warning(
-            "gas_connection: action parsed but NOT executed. "
-            "Gas relay control is TBD pending hardware setup."
+        vessel = action["vessel"]
+        cycles = int(action.get("cycles", 3))
+        method = action.get("method", "auto")
+        pump_id = action.get("pump_id")
+        volume = float(action["volume_mL"]) if "volume_mL" in action else None
+        speed = float(action["speed"]) if "speed" in action else None
+        delay = float(action.get("delay", 5))
+        flush_time = float(action["flush_time"]) if "flush_time" in action else None
+
+        mode_tag = "[SIM] " if self.sim else "[DRY RUN] " if self.dry_run else ""
+        self.logger.info(
+            f"{mode_tag}exchange_atmosphere: vessel={vessel}, method={method}, "
+            f"cycles={cycles}, delay={delay}s"
         )
-        return [{"action": "gas_connection", "status": "TBD", **{k: v for k, v in action.items() if k != "action"}}]
+
+        if not self.dry_run:
+            assert self.medusa is not None
+            self.medusa.atmos_change(
+                vessel=vessel,
+                cycles=cycles,
+                method=method,
+                pump_id=pump_id,
+                volume=volume,
+                speed=speed,
+                delay=delay,
+                flush_time=flush_time,
+            )
+
+        compiled = {
+            "action": "exchange_atmosphere",
+            "vessel": vessel,
+            "method": method,
+            "cycles": cycles,
+            "delay": delay,
+        }
+        if pump_id is not None:
+            compiled["pump_id"] = pump_id
+        if volume is not None:
+            compiled["volume_mL"] = volume
+        if speed is not None:
+            compiled["speed"] = speed
+        if flush_time is not None:
+            compiled["flush_time"] = flush_time
+        return [compiled]
+
+    def _action_gas_connection(self, action: Dict) -> List[Dict]:
+        """
+        Open or close the gas and/or vacuum relay connected to a vessel.
+
+        YAML keys:
+            vessel (str): target vessel node ID
+            refill (bool, optional): True to open the gas relay (default False)
+            vacuum (bool, optional): True to open the vacuum relay (default False)
+        """
+        vessel = action["vessel"]
+        refill = bool(action.get("refill", False))
+        vacuum = bool(action.get("vacuum", False))
+
+        mode_tag = "[SIM] " if self.sim else "[DRY RUN] " if self.dry_run else ""
+        self.logger.info(
+            f"{mode_tag}gas_connection: vessel={vessel}, refill={refill}, vacuum={vacuum}"
+        )
+
+        if not self.dry_run:
+            assert self.medusa is not None
+            self.medusa.gas_connection(vessel=vessel, refill=refill, vacuum=vacuum)
+
+        return [{"action": "gas_connection", "vessel": vessel, "refill": refill, "vacuum": vacuum}]
 
     # ------------------------------------------------------------------
     # Compiled output
