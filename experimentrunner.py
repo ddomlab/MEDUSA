@@ -823,6 +823,7 @@ class MedusaYAMLInterpreter:
         volume = float(action["volume_mL"]) if "volume_mL" in action else None
         speed = float(action["speed"]) if "speed" in action else None
         delay = float(action.get("delay", 5))
+        vacuum_time = float(action["vacuum_time"]) if "vacuum_time" in action else None
         flush_time = float(action["flush_time"]) if "flush_time" in action else None
 
         mode_tag = "[SIM] " if self.sim else "[DRY RUN] " if self.dry_run else ""
@@ -841,6 +842,7 @@ class MedusaYAMLInterpreter:
                 volume=volume,
                 speed=speed,
                 delay=delay,
+                vacuum_time=vacuum_time,
                 flush_time=flush_time,
             )
 
@@ -850,6 +852,7 @@ class MedusaYAMLInterpreter:
             "method": method,
             "cycles": cycles,
             "delay": delay,
+            "vacuum_time": vacuum_time,
         }
         if pump_id is not None:
             compiled["pump_id"] = pump_id
