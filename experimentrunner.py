@@ -274,11 +274,13 @@ class MedusaYAMLInterpreter:
         sim: bool = False,
         output_path: Optional[Path] = None,
         logger: Optional[logging.Logger] = None,
+        yes: bool = False,
     ):
         self.yaml_path = yaml_path
         self.dry_run = dry_run
         self.sim = sim
         self.output_path = output_path
+        self.yes = yes
         self.cfg = load_yaml(yaml_path)
         self.metadata = self.cfg.get("metadata", {})
         log_file = self.metadata.get("log_file") or (
@@ -366,6 +368,9 @@ class MedusaYAMLInterpreter:
         print(f"  Treatments  : {len(self.treatments)}")
         print(f"  Transfer order: {self._transfer_order}")
         print("="*60)
+        if self.yes:
+            print("  --yes flag set, skipping confirmation.")
+            return
         resp = input("  Start experiment? [yes/no]: ").strip().lower()
         if resp not in ("yes", "y"):
             print("Aborted by user.")
@@ -986,6 +991,12 @@ Examples:
     )
 
     parser.add_argument(
+        "--yes", "-y",
+        action="store_true",
+        default=False,
+        help="Skip the confirmation prompt and start immediately (live mode only).",
+    )
+    parser.add_argument(
         "--output",
         type=Path,
         default=None,
@@ -1006,6 +1017,7 @@ Examples:
         dry_run=args.dry_run,
         sim=args.sim,
         output_path=args.output,
+        yes=args.yes,
     )
     interpreter.run()
 
