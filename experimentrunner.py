@@ -668,7 +668,7 @@ class MedusaYAMLInterpreter:
             post_rinse=0,
             pre_rinse=0,
         )
-        self.logger.info(f"{transfer_params['consider_dead_volume']} consideration enabled for this transfer.")
+        self.logger.info(f"Consider Dead Volume: {transfer_params['consider_dead_volume']} for this transfer ")
         for _ in range(transfer_params['clean_count']):
             if transfer_params['rinse']:
                 self.medusa.transfer_volumetric(
