@@ -796,11 +796,25 @@ class MedusaYAMLInterpreter:
         else:
             self.logger.info(f"MANUAL INTERVENTION REQUIRED: {message}")
             if not self.dry_run:
+                from pathlib import Path
                 print(f"\n{'='*60}")
                 print(f"  ⚠️  MANUAL INTERVENTION REQUIRED")
                 print(f"  {message}")
                 print(f"{'='*60}")
-                input("  Press Enter to continue...")
+                try:
+                    input("  Press Enter to continue...")
+                except EOFError:
+                    # No interactive stdin (e.g. launched by Flask) — wait for /control/continue
+                    print("  Waiting for /control/continue signal...")
+                    _req = Path("/tmp/medusa_intervention.json")
+                    _ack = Path("/tmp/medusa_intervention.ack")
+                    _req.write_text(json.dumps({"message": message}))
+                    try:
+                        while not _ack.exists():
+                            time.sleep(0.5)
+                    finally:
+                        _req.unlink(missing_ok=True)
+                        _ack.unlink(missing_ok=True)
                 self.logger.info("Manual intervention acknowledged. Continuing.")
         return [{"action": "manual_intervention", "message": message}]
 
