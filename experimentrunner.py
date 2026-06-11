@@ -94,6 +94,7 @@ def setup_logger(log_file: Optional[str], dry_run: bool) -> logging.Logger:
     """
     logger = logging.getLogger("MedusaYAML")
     logger.setLevel(logging.DEBUG)
+    logger.propagate = False
     fmt = "[%(asctime)s] %(levelname)s — %(message)s"
     datefmt = "%Y-%m-%d %H:%M:%S"
     formatter = logging.Formatter(fmt, datefmt=datefmt)
@@ -101,7 +102,9 @@ def setup_logger(log_file: Optional[str], dry_run: bool) -> logging.Logger:
     ch.setFormatter(formatter)
     logger.addHandler(ch)
     if log_file:
-        fh = logging.FileHandler(Path("logs") / log_file)
+        log_dir = Path(__file__).parent / "logs"
+        log_dir.mkdir(exist_ok=True)
+        fh = logging.FileHandler(log_dir / log_file)
         fh.setFormatter(formatter)
         logger.addHandler(fh)
     return logger
@@ -444,8 +447,9 @@ class MedusaYAMLInterpreter:
                 f"Stage '{stage.name}' is {overdue} overdue — starting immediately. "
                 "Previous stage likely ran long."
             )
-            self.logger.warning(msg)
-            slack_alert(f"⚠️ MEDUSA WARNING: {msg}", self.logger)
+            if overdue > timedelta(seconds=0): # Only notify if actually overdue, not just *exactly* on time
+                self.logger.warning(msg)
+                slack_alert(f"⚠️ MEDUSA WARNING: {msg}", self.logger)
 
     # ------------------------------------------------------------------
     # Stage execution
@@ -508,6 +512,7 @@ class MedusaYAMLInterpreter:
             "manual_intervention": lambda: self._action_manual_intervention(action),
             "exchange_atmosphere": lambda: self._action_exchange_atmosphere(action),
             "gas_connection":      lambda: self._action_gas_connection(action),
+            "delay":               lambda: self._action_delay(action),
         }
         handler = handlers.get(action_type)
         if handler is None:
@@ -817,6 +822,25 @@ class MedusaYAMLInterpreter:
                         _ack.unlink(missing_ok=True)
                 self.logger.info("Manual intervention acknowledged. Continuing.")
         return [{"action": "manual_intervention", "message": message}]
+
+    def _action_delay(self, action: Dict) -> List[Dict]:
+        """
+        Pause execution for a fixed duration.
+        Args:
+            action: Action dict with 'duration' (e.g. '30s', '5m', '1h30m').
+        Returns:
+            List with one compiled action dict.
+        """
+        duration_str = str(action["duration"])
+        seconds = parse_duration(duration_str)
+
+        mode_tag = "[SIM] " if self.sim else "[DRY RUN] " if self.dry_run else ""
+        self.logger.info(f"{mode_tag}delay: {duration_str} ({int(seconds)}s)")
+
+        if not self.dry_run and not self.sim:
+            time.sleep(seconds)
+
+        return [{"action": "delay", "duration": duration_str}]
 
     # ------------------------------------------------------------------
     # TBD gas actions
