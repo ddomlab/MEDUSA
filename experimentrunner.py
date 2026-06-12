@@ -58,6 +58,8 @@ TRANSFER_DEFAULTS: Dict[str, Any] = {
     "flush_speed": 4.0,      # mL/min
     "flush_volume": 5.0,     # mL
     "consider_dead_volume": False,  # Whether to consider dead volume in transfers
+    "transfer_multiplier": 1.0, # Calibration multiplier for transfer volumes
+    "transfer_offsest" : 0.0,       # Calibration offset for transfer volumes
 }
 # ---------------------------------------------------------------------------
 # Helpers
@@ -632,6 +634,10 @@ class MedusaYAMLInterpreter:
 
         rinse_info = ""
         flush_info = ""
+
+        # Scale transfer volume for calibration if specified in metadata or treatment overrides
+        volume = volume * transfer_params.get("transfer_multiplier", 1.0) + transfer_params.get("transfer_offset", 0.0)
+
         if transfer_params['rinse']:
             rinse_info = f"rinse_volume={transfer_params['rinse_volume']} mL, rinse_speed={transfer_params['rinse_speed']} mL/min, "
         if transfer_params['flush']:
@@ -751,6 +757,8 @@ class MedusaYAMLInterpreter:
         destination = action["destination"]
         volume = float(action["volume_mL"])
         transfer_params = {k: action.get(k, self._global_defaults[k]) for k in TRANSFER_DEFAULTS}
+        volume = volume * transfer_params.get("transfer_multiplier", 1.0) + transfer_params.get("transfer_offset", 0.0)
+
         self._execute_transfer(
             source=source,
             destination=destination,
