@@ -59,7 +59,7 @@ TRANSFER_DEFAULTS: Dict[str, Any] = {
     "flush_volume": 5.0,     # mL
     "consider_dead_volume": False,  # Whether to consider dead volume in transfers
     "transfer_multiplier": 1.0, # Calibration multiplier for transfer volumes
-    "transfer_offsest" : 0.0,       # Calibration offset for transfer volumes
+    "transfer_offset": 0.0,         # Calibration offset for transfer volumes
 }
 # ---------------------------------------------------------------------------
 # Helpers
@@ -757,8 +757,6 @@ class MedusaYAMLInterpreter:
         destination = action["destination"]
         volume = float(action["volume_mL"])
         transfer_params = {k: action.get(k, self._global_defaults[k]) for k in TRANSFER_DEFAULTS}
-        volume = volume * transfer_params.get("transfer_multiplier", 1.0) + transfer_params.get("transfer_offset", 0.0)
-
         self._execute_transfer(
             source=source,
             destination=destination,
