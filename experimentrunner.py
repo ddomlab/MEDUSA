@@ -343,19 +343,15 @@ class MedusaYAMLInterpreter:
             mode_tag = ""
 
         self.logger.info(f"{mode_tag}Loading experiment: {self.metadata.get('name', self.yaml_path.name)}")
-        
-        if self.output_path:
-            self._write_compiled_output()
-            if self.sim:
-                self._write_sim_snapshot()
-        if self.eln_exp_id is not None:
-            self._upload_to_eln()
 
         if self.sim:
             self._init_medusa_sim()
         elif not self.dry_run:
             self._confirm_start()
             self._init_medusa()
+
+        if self.eln_exp_id is not None:
+            self._eln_upload_start()
 
         t0 = time.time()
         self.logger.info(f"{mode_tag}Experiment start time: {datetime.now().isoformat()}")
@@ -366,7 +362,14 @@ class MedusaYAMLInterpreter:
 
         self.logger.info(f"{mode_tag}All stages complete.")
 
-        
+        if self.output_path:
+            self._write_compiled_output()
+            if self.sim:
+                self._write_sim_snapshot()
+        if self.eln_exp_id is not None:
+            self._eln_upload_end()
+
+
 
     # ------------------------------------------------------------------
     # Initialisation helpers
@@ -975,7 +978,7 @@ class MedusaYAMLInterpreter:
                 resp = requests.post(
                     url,
                     headers=headers,
-                    files={"file": (upload_name, f, "application/yaml")},
+                    files={"file": (upload_name, f, "text/plain")},
                 )
             resp.raise_for_status()
             self.logger.info(f"ELN upload '{upload_name}' successful (HTTP {resp.status_code}).")
@@ -1009,51 +1012,51 @@ class MedusaYAMLInterpreter:
 
         return yaml.dump(versions, default_flow_style=False, sort_keys=False, allow_unicode=True)
 
-    def _upload_to_eln(self) -> None:
-        """
-        Upload compiled.yaml, instructions.yaml, and versions.yaml to the ELN.
-        Requires ELN_API_KEY environment variable to be set.
-        """
-        if self.eln_exp_id is None:
-            self.logger.warning("ELN experiment ID not provided. Skipping ELN upload.")
-            return
-        eln_api_key = None
+    def _load_eln_api_key(self) -> Optional[str]:
+        """Load the ELN API key from apikey.yaml, falling back to the ELN_API_KEY env var."""
         apikey_path = Path(__file__).parent / "tasks" / "config" / "apikey.yaml"
         if apikey_path.exists():
             try:
-                eln_api_key = yaml.safe_load(apikey_path.read_text()).get("ELN_API_KEY")
+                key = yaml.safe_load(apikey_path.read_text()).get("ELN_API_KEY")
+                if key:
+                    return key
             except Exception as e:
                 self.logger.warning(f"Could not read {apikey_path}: {e}")
-        if not eln_api_key:
-            eln_api_key = os.getenv("ELN_API_KEY")
-        if not eln_api_key:
-            self.logger.warning("ELN API key not found in tasks/config/apikey.yaml or ELN_API_KEY env var. Cannot upload to ELN.")
+        return os.getenv("ELN_API_KEY") or None
+
+    def _eln_upload_start(self) -> None:
+        """Upload instructions.yaml and versions.yaml at experiment start."""
+        key = self._load_eln_api_key()
+        if not key:
+            self.logger.warning("ELN API key not found. Skipping start uploads.")
             return
-
-        self.logger.info(f"Uploading files to ELN experiment ID {self.eln_exp_id}...")
-        headers = {"Authorization": f"{eln_api_key}"}
-
-        # compiled.yaml — expand treatment actions to per-vial transfers
-        temp_path = None
-        if self.output_path is None:
-            temp_path = Path("/tmp/medusa_compiled_upload.yaml")
-            self.output_path = temp_path
-            self._write_compiled_output()
-        self._eln_upload_file(self.output_path, "compiled.yaml", headers)
-        if temp_path is not None:
-            temp_path.unlink(missing_ok=True)
-            self.output_path = None
-
-        # instructions.yaml — the original input YAML as-is
+        headers = {"Authorization": f"{key}"}
+        self.logger.info(f"ELN start upload to experiment {self.eln_exp_id}...")
         self._eln_upload_file(self.yaml_path, "instructions.yaml", headers)
-
-        # versions.yaml — git HEAD SHAs for all platform repos
         versions_path = Path("/tmp/medusa_versions.yaml")
         try:
             versions_path.write_text(self._collect_repo_versions())
             self._eln_upload_file(versions_path, "versions.yaml", headers)
         finally:
             versions_path.unlink(missing_ok=True)
+
+    def _eln_upload_end(self) -> None:
+        """Upload compiled.yaml after all stages complete."""
+        key = self._load_eln_api_key()
+        if not key:
+            self.logger.warning("ELN API key not found. Skipping compiled upload.")
+            return
+        headers = {"Authorization": f"{key}"}
+        temp_path = None
+        if self.output_path is None:
+            temp_path = Path("/tmp/medusa_compiled_upload.yaml")
+            self.output_path = temp_path
+            self._write_compiled_output()
+        self.logger.info(f"ELN end upload to experiment {self.eln_exp_id}...")
+        self._eln_upload_file(self.output_path, "compiled.yaml", headers)
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+            self.output_path = None
     def _write_sim_snapshot(self) -> None:
         """
         Write the simulation event snapshot to a JSON file alongside --output.
