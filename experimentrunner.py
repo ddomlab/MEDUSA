@@ -11,7 +11,9 @@ AI-generated (Claude Sonnet 4.6, 2026-02-24). Reviewed and edited by Kyle Hollar
 """
 __author__ = "AI-generated via Claude Sonnet 4.6", "Kyle Hollars"
 import json
+import os
 import re
+import subprocess
 import sys
 import time
 import random
@@ -42,6 +44,8 @@ try:
     SLACK_AVAILABLE = True
 except ImportError:
     SLACK_AVAILABLE = False
+
+import requests
 # ---------------------------------------------------------------------------
 # Constants — transfer defaults
 # ---------------------------------------------------------------------------
@@ -280,12 +284,14 @@ class MedusaYAMLInterpreter:
         output_path: Optional[Path] = None,
         logger: Optional[logging.Logger] = None,
         yes: bool = False,
+        eln_exp_id: Optional[int] = None,
     ):
         self.yaml_path = yaml_path
         self.dry_run = dry_run
         self.sim = sim
         self.output_path = output_path
         self.yes = yes
+        self.eln_exp_id = eln_exp_id
         self.cfg = load_yaml(yaml_path)
         self.metadata = self.cfg.get("metadata", {})
         log_file = self.metadata.get("log_file") or (
@@ -337,6 +343,13 @@ class MedusaYAMLInterpreter:
             mode_tag = ""
 
         self.logger.info(f"{mode_tag}Loading experiment: {self.metadata.get('name', self.yaml_path.name)}")
+        
+        if self.output_path:
+            self._write_compiled_output()
+            if self.sim:
+                self._write_sim_snapshot()
+        if self.eln_exp_id is not None:
+            self._upload_to_eln()
 
         if self.sim:
             self._init_medusa_sim()
@@ -353,10 +366,7 @@ class MedusaYAMLInterpreter:
 
         self.logger.info(f"{mode_tag}All stages complete.")
 
-        if self.output_path:
-            self._write_compiled_output()
-            if self.sim:
-                self._write_sim_snapshot()
+        
 
     # ------------------------------------------------------------------
     # Initialisation helpers
@@ -957,7 +967,93 @@ class MedusaYAMLInterpreter:
         with open(self.output_path, "w") as f:
             yaml.dump(output, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
         self.logger.info(f"Compiled output written to: {self.output_path}")
+    def _eln_upload_file(self, local_path: Path, upload_name: str, headers: Dict) -> None:
+        """POST a single file to the ELN uploads endpoint, named upload_name."""
+        url = f"https://eln.ddomlab.org/api/v2/experiments/{self.eln_exp_id}/uploads"
+        try:
+            with open(local_path, "rb") as f:
+                resp = requests.post(
+                    url,
+                    headers=headers,
+                    files={"file": (upload_name, f, "application/yaml")},
+                )
+            resp.raise_for_status()
+            self.logger.info(f"ELN upload '{upload_name}' successful (HTTP {resp.status_code}).")
+        except Exception as e:
+            self.logger.error(f"ELN upload '{upload_name}' failed: {e}")
 
+    def _collect_repo_versions(self) -> str:
+        """Return a YAML string mapping repo name -> HEAD commit SHA for all known repos."""
+        fixed_repos = {
+            "MEDUSA": "/home/medusa/MEDUSA",
+            "medusa-server": "/home/medusa/medusa-server",
+            "medusa-graph-editor": "/home/medusa/medusa-graph-editor",
+        }
+        matterlab_root = Path("/home/medusa/matterlab")
+        matterlab_repos = {}
+        if matterlab_root.is_dir():
+            for child in sorted(matterlab_root.iterdir()):
+                if child.is_dir() and (child / ".git").exists():
+                    matterlab_repos[f"matterlab/{child.name}"] = str(child)
+
+        versions: Dict[str, str] = {}
+        for name, path in {**fixed_repos, **matterlab_repos}.items():
+            try:
+                result = subprocess.run(
+                    ["git", "-C", path, "rev-parse", "HEAD"],
+                    capture_output=True, text=True, timeout=10,
+                )
+                versions[name] = result.stdout.strip() if result.returncode == 0 else f"ERROR: {result.stderr.strip()}"
+            except Exception as e:
+                versions[name] = f"ERROR: {e}"
+
+        return yaml.dump(versions, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    def _upload_to_eln(self) -> None:
+        """
+        Upload compiled.yaml, instructions.yaml, and versions.yaml to the ELN.
+        Requires ELN_API_KEY environment variable to be set.
+        """
+        if self.eln_exp_id is None:
+            self.logger.warning("ELN experiment ID not provided. Skipping ELN upload.")
+            return
+        eln_api_key = None
+        apikey_path = Path(__file__).parent / "tasks" / "config" / "apikey.yaml"
+        if apikey_path.exists():
+            try:
+                eln_api_key = yaml.safe_load(apikey_path.read_text()).get("ELN_API_KEY")
+            except Exception as e:
+                self.logger.warning(f"Could not read {apikey_path}: {e}")
+        if not eln_api_key:
+            eln_api_key = os.getenv("ELN_API_KEY")
+        if not eln_api_key:
+            self.logger.warning("ELN API key not found in tasks/config/apikey.yaml or ELN_API_KEY env var. Cannot upload to ELN.")
+            return
+
+        self.logger.info(f"Uploading files to ELN experiment ID {self.eln_exp_id}...")
+        headers = {"Authorization": f"{eln_api_key}"}
+
+        # compiled.yaml — expand treatment actions to per-vial transfers
+        temp_path = None
+        if self.output_path is None:
+            temp_path = Path("/tmp/medusa_compiled_upload.yaml")
+            self.output_path = temp_path
+            self._write_compiled_output()
+        self._eln_upload_file(self.output_path, "compiled.yaml", headers)
+        if temp_path is not None:
+            temp_path.unlink(missing_ok=True)
+            self.output_path = None
+
+        # instructions.yaml — the original input YAML as-is
+        self._eln_upload_file(self.yaml_path, "instructions.yaml", headers)
+
+        # versions.yaml — git HEAD SHAs for all platform repos
+        versions_path = Path("/tmp/medusa_versions.yaml")
+        try:
+            versions_path.write_text(self._collect_repo_versions())
+            self._eln_upload_file(versions_path, "versions.yaml", headers)
+        finally:
+            versions_path.unlink(missing_ok=True)
     def _write_sim_snapshot(self) -> None:
         """
         Write the simulation event snapshot to a JSON file alongside --output.
@@ -1050,6 +1146,12 @@ Examples:
             "When --sim is active, also writes a <FILE>_sim_snapshot.json alongside it."
         ),
     )
+    parser.add_argument(
+        "--eln-exp-id", "--eln",
+        type=int,
+        default=None,
+        help=("Experiment ID to upload yaml and metadata to ELN. Requires ELN_API_KEY environment variable to be set.")
+    )
     args = parser.parse_args()
 
     if not args.yaml_file.exists():
@@ -1062,6 +1164,7 @@ Examples:
         sim=args.sim,
         output_path=args.output,
         yes=args.yes,
+        eln_exp_id=args.eln_exp_id
     )
     interpreter.run()
 
