@@ -13,6 +13,7 @@ __author__ = "AI-generated via Claude Sonnet 4.6", "Kyle Hollars"
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import time
@@ -1003,7 +1004,7 @@ class MedusaYAMLInterpreter:
         for name, path in {**fixed_repos, **matterlab_repos}.items():
             try:
                 result = subprocess.run(
-                    ["git", "-C", path, "rev-parse", "HEAD"],
+                    ["/usr/bin/git", "-C", path, "rev-parse", "HEAD"],
                     capture_output=True, text=True, timeout=10,
                 )
                 versions[name] = result.stdout.strip() if result.returncode == 0 else f"ERROR: {result.stderr.strip()}"
