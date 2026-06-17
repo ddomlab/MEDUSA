@@ -971,7 +971,7 @@ class MedusaYAMLInterpreter:
         with open(self.output_path, "w") as f:
             yaml.dump(output, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
         self.logger.info(f"Compiled output written to: {self.output_path}")
-    def _eln_upload_file(self, local_path: Path, upload_name: str, headers: Dict) -> None:
+    def _eln_upload_file(self, local_path: Path, upload_name: str, headers: Dict, mime_type: str = "text/plain") -> None:
         """POST a single file to the ELN uploads endpoint, named upload_name."""
         url = f"https://eln.ddomlab.org/api/v2/experiments/{self.eln_exp_id}/uploads"
         try:
@@ -979,7 +979,7 @@ class MedusaYAMLInterpreter:
                 resp = requests.post(
                     url,
                     headers=headers,
-                    files={"file": (upload_name, f, "text/plain")},
+                    files={"file": (upload_name, f, mime_type)},
                 )
             resp.raise_for_status()
             self.logger.info(f"ELN upload '{upload_name}' successful (HTTP {resp.status_code}).")
@@ -1040,6 +1040,16 @@ class MedusaYAMLInterpreter:
             self._eln_upload_file(versions_path, "versions.yaml", headers)
         finally:
             versions_path.unlink(missing_ok=True)
+
+        graph_layout = self.metadata.get("graph_layout")
+        if not graph_layout:
+            self.logger.warning("No 'graph_layout' in metadata. Skipping graph upload.")
+        else:
+            graph_path = Path(__file__).parent / "tasks" / graph_layout
+            if not graph_path.exists():
+                self.logger.warning(f"Graph layout file not found: {graph_path}. Skipping graph upload.")
+            else:
+                self._eln_upload_file(graph_path, "graph.json", headers, mime_type="application/json")
 
     def _eln_upload_end(self) -> None:
         """Upload compiled.yaml after all stages complete."""
