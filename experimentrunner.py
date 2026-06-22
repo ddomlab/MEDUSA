@@ -14,6 +14,7 @@ import json
 import os
 import re
 import shutil
+import statistics
 import subprocess
 import sys
 import time
@@ -1081,8 +1082,8 @@ class MedusaYAMLInterpreter:
         response.raise_for_status()
         return response.json()
 
-    def _average_pth(self, readings: List[dict]) -> Dict[str, Optional[float]]:
-        """Average the pressure/temperature/humidity channels across a list of pth readings."""
+    def _pth_stats(self, readings: List[dict]) -> Dict[str, Dict[str, Optional[float]]]:
+        """Compute mean and standard deviation for the pressure/temperature/humidity channels across a list of pth readings."""
         samples: Dict[str, List[float]] = {"pressure": [], "temperature": [], "humidity": []}
         for reading in readings:
             for key, value in reading.items():
@@ -1093,7 +1094,13 @@ class MedusaYAMLInterpreter:
                     if category in key_lower:
                         samples[category].append(value)
                         break
-        return {category: (sum(values) / len(values) if values else None) for category, values in samples.items()}
+        stats: Dict[str, Dict[str, Optional[float]]] = {}
+        for category, values in samples.items():
+            stats[category] = {
+                "mean": sum(values) / len(values) if values else None,
+                "stdev": statistics.stdev(values) if len(values) >= 2 else None,
+            }
+        return stats
 
     def _eln_patch_extra_fields(self, extra_fields: Dict[str, Dict], headers: Dict) -> None:
         """Merge the given fields into the experiment's metadata.extra_fields via the ELN API."""
@@ -1111,7 +1118,7 @@ class MedusaYAMLInterpreter:
             self.logger.error(f"ELN pth metadata update failed: {e}")
 
     def _log_pth(self, start: datetime, end: datetime) -> None:
-        """Fetch pth readings for the experiment window and post averages/links as ELN extra_fields."""
+        """Fetch pth readings for the experiment window, upload the raw data, and post stats/links as ELN extra_fields."""
         key = self._load_eln_api_key()
         if not key:
             self.logger.warning("ELN API key not found. Skipping pth metadata update.")
@@ -1122,7 +1129,15 @@ class MedusaYAMLInterpreter:
             self.logger.error(f"Failed to fetch pth readings: {e}")
             return
 
-        averages = self._average_pth(readings)
+        headers = {"Authorization": f"{key}"}
+        pth_path = Path("/tmp/medusa_pth.json")
+        try:
+            pth_path.write_text(json.dumps(readings, indent=2))
+            self._eln_upload_file(pth_path, "pth.json", headers, mime_type="application/json")
+        finally:
+            pth_path.unlink(missing_ok=True)
+
+        stats = self._pth_stats(readings)
 
         def fmt(value: Optional[float]) -> str:
             return "" if value is None else f"{value:.2f}"
@@ -1131,13 +1146,14 @@ class MedusaYAMLInterpreter:
         extra_fields = {
             "Start Time": {"type": "datetime-local", "value": start.strftime("%Y-%m-%dT%H:%M"), "position": 1},
             "End Time": {"type": "datetime-local", "value": end.strftime("%Y-%m-%dT%H:%M"), "position": 2},
-            "Average Pressure": {"type": "number", "unit": "Pa", "units": ["Pa"], "value": fmt(averages["pressure"]), "position": 3},
-            "Average Temperature": {"type": "number", "unit": "°C", "units": ["°C"], "value": fmt(averages["temperature"]), "position": 4},
-            "Average Humidity": {"type": "number", "unit": "%", "units": ["%"], "value": fmt(averages["humidity"]), "position": 5},
-            "PTH Data Request": {"type": "url", "value": f"https://eln.ddomlab.org:5000/pth/api/range?{query}", "position": 6},
-            "PTH Dashboard View": {"type": "url", "value": f"https://eln.ddomlab.org:5000/pth/dashboard?{query}", "position": 7},
+            "Average Pressure": {"type": "number", "unit": "Pa", "units": ["Pa"], "value": fmt(stats["pressure"]["mean"]), "position": 3},
+            "Pressure Std Dev": {"type": "number", "unit": "Pa", "units": ["Pa"], "value": fmt(stats["pressure"]["stdev"]), "position": 4},
+            "Average Temperature": {"type": "number", "unit": "°C", "units": ["°C"], "value": fmt(stats["temperature"]["mean"]), "position": 5},
+            "Temperature Std Dev": {"type": "number", "unit": "°C", "units": ["°C"], "value": fmt(stats["temperature"]["stdev"]), "position": 6},
+            "Average Humidity": {"type": "number", "unit": "%", "units": ["%"], "value": fmt(stats["humidity"]["mean"]), "position": 7},
+            "Humidity Std Dev": {"type": "number", "unit": "%", "units": ["%"], "value": fmt(stats["humidity"]["stdev"]), "position": 8},
+            "PTH Dashboard View": {"type": "url", "value": f"https://eln.ddomlab.org:5000/pth/dashboard?{query}", "position": 9},
         }
-        headers = {"Authorization": f"{key}"}
         self._eln_patch_extra_fields(extra_fields, headers)
 
     def _write_sim_snapshot(self) -> None:
