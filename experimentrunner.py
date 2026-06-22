@@ -24,6 +24,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
+from urllib.parse import urlencode
 import yaml
 # ---------------------------------------------------------------------------
 # Optional imports — Medusa and Slack are only needed for live runs
@@ -301,6 +302,7 @@ class MedusaYAMLInterpreter:
             + ".log"
         )
         self.logger = logger or setup_logger(log_file, dry_run=dry_run)
+        self._start_time = datetime.now()
         # Validate
         errors = validate_yaml(self.cfg)
         if errors:
@@ -1068,6 +1070,76 @@ class MedusaYAMLInterpreter:
         if temp_path is not None:
             temp_path.unlink(missing_ok=True)
             self.output_path = None
+        self._log_pth(start=self._start_time, end=datetime.now())
+
+    def _get_pth(self, start: datetime, end: datetime) -> dict:
+        """Fetch pressure/temperature/humidity readings with time in [start, end], inclusive."""
+        response = requests.get(
+            url="https://eln.ddomlab.org:5000/pth/api/range",
+            params={"start": start.isoformat(), "end": end.isoformat()},
+        )
+        response.raise_for_status()
+        return response.json()
+
+    def _average_pth(self, readings: List[dict]) -> Dict[str, Optional[float]]:
+        """Average the pressure/temperature/humidity channels across a list of pth readings."""
+        samples: Dict[str, List[float]] = {"pressure": [], "temperature": [], "humidity": []}
+        for reading in readings:
+            for key, value in reading.items():
+                if not isinstance(value, (int, float)):
+                    continue
+                key_lower = key.lower()
+                for category in samples:
+                    if category in key_lower:
+                        samples[category].append(value)
+                        break
+        return {category: (sum(values) / len(values) if values else None) for category, values in samples.items()}
+
+    def _eln_patch_extra_fields(self, extra_fields: Dict[str, Dict], headers: Dict) -> None:
+        """Merge the given fields into the experiment's metadata.extra_fields via the ELN API."""
+        url = f"https://eln.ddomlab.org/api/v2/experiments/{self.eln_exp_id}"
+        try:
+            resp = requests.get(url, headers=headers)
+            resp.raise_for_status()
+            raw_metadata = resp.json().get("metadata")
+            metadata = json.loads(raw_metadata) if raw_metadata else {}
+            metadata.setdefault("extra_fields", {}).update(extra_fields)
+            resp = requests.patch(url, headers=headers, json={"metadata": json.dumps(metadata)})
+            resp.raise_for_status()
+            self.logger.info("ELN pth metadata update successful.")
+        except Exception as e:
+            self.logger.error(f"ELN pth metadata update failed: {e}")
+
+    def _log_pth(self, start: datetime, end: datetime) -> None:
+        """Fetch pth readings for the experiment window and post averages/links as ELN extra_fields."""
+        key = self._load_eln_api_key()
+        if not key:
+            self.logger.warning("ELN API key not found. Skipping pth metadata update.")
+            return
+        try:
+            readings = self._get_pth(start=start, end=end)
+        except Exception as e:
+            self.logger.error(f"Failed to fetch pth readings: {e}")
+            return
+
+        averages = self._average_pth(readings)
+
+        def fmt(value: Optional[float]) -> str:
+            return "" if value is None else f"{value:.2f}"
+
+        query = urlencode({"start": start.isoformat(), "end": end.isoformat()})
+        extra_fields = {
+            "Start Time": {"type": "datetime-local", "value": start.strftime("%Y-%m-%dT%H:%M"), "position": 1},
+            "End Time": {"type": "datetime-local", "value": end.strftime("%Y-%m-%dT%H:%M"), "position": 2},
+            "Average Pressure": {"type": "number", "unit": "Pa", "units": ["Pa"], "value": fmt(averages["pressure"]), "position": 3},
+            "Average Temperature": {"type": "number", "unit": "°C", "units": ["°C"], "value": fmt(averages["temperature"]), "position": 4},
+            "Average Humidity": {"type": "number", "unit": "%", "units": ["%"], "value": fmt(averages["humidity"]), "position": 5},
+            "PTH Data Request": {"type": "url", "value": f"https://eln.ddomlab.org:5000/pth/api/range?{query}", "position": 6},
+            "PTH Dashboard View": {"type": "url", "value": f"https://eln.ddomlab.org:5000/pth/dashboard?{query}", "position": 7},
+        }
+        headers = {"Authorization": f"{key}"}
+        self._eln_patch_extra_fields(extra_fields, headers)
+
     def _write_sim_snapshot(self) -> None:
         """
         Write the simulation event snapshot to a JSON file alongside --output.
