@@ -357,6 +357,11 @@ class MedusaYAMLInterpreter:
         if self.eln_exp_id is not None:
             self._eln_upload_start()
 
+        # Clear any stale intervention flag files from a previously stopped experiment
+        from pathlib import Path
+        Path("/tmp/medusa_intervention.json").unlink(missing_ok=True)
+        Path("/tmp/medusa_intervention.ack").unlink(missing_ok=True)
+
         t0 = time.time()
         self.logger.info(f"{mode_tag}Experiment start time: {datetime.now().isoformat()}")
 
