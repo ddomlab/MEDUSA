@@ -71,6 +71,24 @@ TRANSFER_DEFAULTS: Dict[str, Any] = {
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+def parse_step_ranges(ranges: List[str]) -> set:
+    """
+    Parse a list of step range strings into a set of 1-indexed step numbers.
+    Accepts individual steps ("3") and inclusive ranges ("1:5").
+    Example: ["1:5", "30:36"] -> {1, 2, 3, 4, 5, 30, 31, 32, 33, 34, 35, 36}
+    """
+    steps: set = set()
+    for r in ranges:
+        if ":" in r:
+            parts = r.split(":", 1)
+            start, end = int(parts[0]), int(parts[1])
+            if start > end:
+                raise ValueError(f"Invalid step range '{r}': start must be <= end.")
+            steps.update(range(start, end + 1))
+        else:
+            steps.add(int(r))
+    return steps
+
 def parse_duration(s: str) -> float:
     """
     Parse a duration string into seconds.
@@ -288,6 +306,7 @@ class MedusaYAMLInterpreter:
         logger: Optional[logging.Logger] = None,
         yes: bool = False,
         eln_exp_id: Optional[int] = None,
+        step_filter: Optional[set] = None,
     ):
         self.yaml_path = yaml_path
         self.dry_run = dry_run
@@ -295,6 +314,7 @@ class MedusaYAMLInterpreter:
         self.output_path = output_path
         self.yes = yes
         self.eln_exp_id = eln_exp_id
+        self._step_filter = step_filter  # set of 1-indexed step numbers to execute; None = all
         self.cfg = load_yaml(yaml_path)
         self.metadata = self.cfg.get("metadata", {})
         log_file = self.metadata.get("log_file") or (
@@ -372,6 +392,13 @@ class MedusaYAMLInterpreter:
             f"Compiled plan written to {compiled_plan_path} "
             f"({self._total_steps} total steps across {len(self.stages)} stages)"
         )
+        if self._step_filter is not None:
+            active_count = sum(1 for i in range(1, self._total_steps + 1) if i in self._step_filter)
+            skipped_count = self._total_steps - active_count
+            self.logger.info(
+                f"Step filter active: {active_count} steps will execute, "
+                f"{skipped_count} will be skipped"
+            )
 
         # Copy the graph layout file so the web monitor always has the current graph
         graph_layout = self.metadata.get("graph_layout")
@@ -618,6 +645,11 @@ class MedusaYAMLInterpreter:
         for compiled in stage_entry["actions"]:
             self._current_step += 1
             desc = self._action_description(compiled)
+            if self._step_filter is not None and self._current_step not in self._step_filter:
+                self.logger.info(
+                    f"{mode_tag}Skipping {desc}, Step {self._current_step}/{self._total_steps}"
+                )
+                continue
             self.logger.info(
                 f"{mode_tag}Executing {desc}, Step {self._current_step}/{self._total_steps}"
             )
@@ -1170,11 +1202,30 @@ Examples:
         default=None,
         help=("Experiment ID to upload yaml and metadata to ELN. Requires ELN_API_KEY environment variable to be set.")
     )
+    parser.add_argument(
+        "--steps",
+        nargs="+",
+        metavar="RANGE",
+        default=None,
+        help=(
+            "Only execute steps in the specified ranges (1-indexed). "
+            "Accepts individual steps and inclusive ranges joined by ':'. "
+            "Example: --steps 1:5 30:36  or  --steps 3 7 30:36"
+        ),
+    )
     args = parser.parse_args()
 
     if not args.yaml_file.exists():
         print(f"Error: file not found: {args.yaml_file}")
         sys.exit(1)
+
+    step_filter = None
+    if args.steps:
+        try:
+            step_filter = parse_step_ranges(args.steps)
+        except ValueError as e:
+            print(f"Error parsing --steps: {e}")
+            sys.exit(1)
 
     interpreter = MedusaYAMLInterpreter(
         yaml_path=args.yaml_file,
@@ -1182,7 +1233,8 @@ Examples:
         sim=args.sim,
         output_path=args.output,
         yes=args.yes,
-        eln_exp_id=args.eln_exp_id
+        eln_exp_id=args.eln_exp_id,
+        step_filter=step_filter,
     )
     interpreter.run()
 
