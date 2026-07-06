@@ -71,17 +71,21 @@ TRANSFER_DEFAULTS: Dict[str, Any] = {
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
-def parse_step_ranges(ranges: List[str]) -> set:
+def parse_step_ranges(ranges: List[str], total: int = 0) -> set:
     """
-    Parse a list of step range strings into a set of 1-indexed step numbers.
-    Accepts individual steps ("3") and inclusive ranges ("1:5").
-    Example: ["1:5", "30:36"] -> {1, 2, 3, 4, 5, 30, 31, 32, 33, 34, 35, 36}
+    Parse step range strings into a set of 1-indexed step numbers.
+    Accepts individual steps ("3"), closed ranges ("1:5"), and open-ended
+    ranges ("3:" = from 3 to end, ":5" = from 1 to 5). Requires `total`
+    to resolve open ends; pass 0 to defer validation until total is known.
     """
     steps: set = set()
     for r in ranges:
         if ":" in r:
             parts = r.split(":", 1)
-            start, end = int(parts[0]), int(parts[1])
+            start = int(parts[0]) if parts[0] else 1
+            end = int(parts[1]) if parts[1] else total
+            if end == 0:
+                raise ValueError(f"Range '{r}' has an open end but total step count is not yet known.")
             if start > end:
                 raise ValueError(f"Invalid step range '{r}': start must be <= end.")
             steps.update(range(start, end + 1))
@@ -306,7 +310,7 @@ class MedusaYAMLInterpreter:
         logger: Optional[logging.Logger] = None,
         yes: bool = False,
         eln_exp_id: Optional[int] = None,
-        step_filter: Optional[set] = None,
+        step_ranges: Optional[List[str]] = None,
     ):
         self.yaml_path = yaml_path
         self.dry_run = dry_run
@@ -314,7 +318,8 @@ class MedusaYAMLInterpreter:
         self.output_path = output_path
         self.yes = yes
         self.eln_exp_id = eln_exp_id
-        self._step_filter = step_filter  # set of 1-indexed step numbers to execute; None = all
+        self._step_ranges = step_ranges  # raw range strings; resolved to a set after compilation
+        self._step_filter: Optional[set] = None
         self.cfg = load_yaml(yaml_path)
         self.metadata = self.cfg.get("metadata", {})
         log_file = self.metadata.get("log_file") or (
@@ -386,6 +391,8 @@ class MedusaYAMLInterpreter:
 
         # Pre-compile the full action plan and write it to a known location for the web monitor
         self._compile_all_stages()
+        if self._step_ranges:
+            self._step_filter = parse_step_ranges(self._step_ranges, total=self._total_steps)
         compiled_plan_path = Path("/tmp/medusa_compiled.yaml")
         self._write_compiled_to_path(compiled_plan_path)
         self.logger.info(
@@ -1219,10 +1226,10 @@ Examples:
         print(f"Error: file not found: {args.yaml_file}")
         sys.exit(1)
 
-    step_filter = None
     if args.steps:
+        # Syntax check only — open-ended ranges like "3:" resolve after compilation
         try:
-            step_filter = parse_step_ranges(args.steps)
+            parse_step_ranges(args.steps, total=999999)
         except ValueError as e:
             print(f"Error parsing --steps: {e}")
             sys.exit(1)
@@ -1234,7 +1241,7 @@ Examples:
         output_path=args.output,
         yes=args.yes,
         eln_exp_id=args.eln_exp_id,
-        step_filter=step_filter,
+        step_ranges=args.steps,
     )
     interpreter.run()
 
