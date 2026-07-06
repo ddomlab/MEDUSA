@@ -373,6 +373,16 @@ class MedusaYAMLInterpreter:
             f"({self._total_steps} total steps across {len(self.stages)} stages)"
         )
 
+        # Copy the graph layout file so the web monitor always has the current graph
+        graph_layout = self.metadata.get("graph_layout")
+        if graph_layout:
+            graph_src = Path(__file__).parent / "tasks" / graph_layout
+            if graph_src.exists():
+                shutil.copy2(graph_src, "/tmp/current_graph.json")
+                self.logger.info("Graph layout copied to /tmp/current_graph.json")
+            else:
+                self.logger.warning(f"Graph layout file not found: {graph_src}")
+
         t0 = time.time()
         self.logger.info(f"{mode_tag}Experiment start time: {datetime.now().isoformat()}")
 
