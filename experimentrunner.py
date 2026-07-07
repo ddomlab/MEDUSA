@@ -311,6 +311,7 @@ class MedusaYAMLInterpreter:
         yes: bool = False,
         eln_exp_id: Optional[int] = None,
         step_ranges: Optional[List[str]] = None,
+        random_seed: Optional[int] = None,
     ):
         self.yaml_path = yaml_path
         self.dry_run = dry_run
@@ -320,6 +321,8 @@ class MedusaYAMLInterpreter:
         self.eln_exp_id = eln_exp_id
         self._step_ranges = step_ranges  # raw range strings; resolved to a set after compilation
         self._step_filter: Optional[set] = None
+        self._random_seed = random_seed
+        self._rng = random.Random(random_seed)  # isolated RNG — doesn't affect global random state
         self.cfg = load_yaml(yaml_path)
         self.metadata = self.cfg.get("metadata", {})
         log_file = self.metadata.get("log_file") or (
@@ -547,7 +550,7 @@ class MedusaYAMLInterpreter:
             pairs = [(t, i) for t in active for i in range(len(t.vials))]
         elif self._transfer_order == "random":
             pairs = [(t, i) for t in active for i in range(len(t.vials))]
-            random.shuffle(pairs)
+            self._rng.shuffle(pairs)
         else:
             self.logger.warning(f"Unknown transfer_order '{self._transfer_order}'. Falling back to 'replicate'.")
             pairs = [(t, i) for i in range(max_replicates) for t in active if i < len(t.vials)]
@@ -917,6 +920,7 @@ class MedusaYAMLInterpreter:
                 "compiled_at": datetime.now().isoformat(),
                 "source_file": str(self.yaml_path),
                 "transfer_order": self._transfer_order,
+                "random_seed": self._random_seed,
                 "total_steps": self._total_steps,
             },
             "stages": self._compiled_stages,
@@ -1220,6 +1224,13 @@ Examples:
             "Example: --steps 1:5 30:36  or  --steps 3 7 30:36"
         ),
     )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Random seed for reproducible transfer ordering when transfer_order is 'random'.",
+    )
     args = parser.parse_args()
 
     if not args.yaml_file.exists():
@@ -1242,6 +1253,7 @@ Examples:
         yes=args.yes,
         eln_exp_id=args.eln_exp_id,
         step_ranges=args.steps,
+        random_seed=args.seed,
     )
     interpreter.run()
 
