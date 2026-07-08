@@ -261,11 +261,7 @@ class Treatment:
         }
         self.transfer_params: Dict[str, Any] = {**global_defaults, **treatment_overrides}
         # Build stage lookup: stage_name -> {source, volume}
-        STAGE_OVERRIDABLE_PARAMS = {
-            "clean_count", "flush_volume", "flush_speed",
-            "rinse", "flush", "rinse_volume", "rinse_source", "rinse_speed",
-            "draw_speed", "dispense_speed"
-        }
+        STAGE_OVERRIDABLE_PARAMS = set(TRANSFER_DEFAULTS.keys()) - {"source", "volume"}
         self.stages: Dict[str, Dict] = {
             s["stage"]: {
                 "source": s["source"],
