@@ -71,6 +71,28 @@ TRANSFER_DEFAULTS: Dict[str, Any] = {
 # ---------------------------------------------------------------------------
 # Helpers
 # ---------------------------------------------------------------------------
+def parse_step_ranges(ranges: List[str], total: int = 0) -> set:
+    """
+    Parse step range strings into a set of 1-indexed step numbers.
+    Accepts individual steps ("3"), closed ranges ("1:5"), and open-ended
+    ranges ("3:" = from 3 to end, ":5" = from 1 to 5). Requires `total`
+    to resolve open ends; pass 0 to defer validation until total is known.
+    """
+    steps: set = set()
+    for r in ranges:
+        if ":" in r:
+            parts = r.split(":", 1)
+            start = int(parts[0]) if parts[0] else 1
+            end = int(parts[1]) if parts[1] else total
+            if end == 0:
+                raise ValueError(f"Range '{r}' has an open end but total step count is not yet known.")
+            if start > end:
+                raise ValueError(f"Invalid step range '{r}': start must be <= end.")
+            steps.update(range(start, end + 1))
+        else:
+            steps.add(int(r))
+    return steps
+
 def parse_duration(s: str) -> float:
     """
     Parse a duration string into seconds.
@@ -239,11 +261,7 @@ class Treatment:
         }
         self.transfer_params: Dict[str, Any] = {**global_defaults, **treatment_overrides}
         # Build stage lookup: stage_name -> {source, volume}
-        STAGE_OVERRIDABLE_PARAMS = {
-            "clean_count", "flush_volume", "flush_speed",
-            "rinse", "flush", "rinse_volume", "rinse_source", "rinse_speed",
-            "draw_speed", "dispense_speed"
-        }
+        STAGE_OVERRIDABLE_PARAMS = set(TRANSFER_DEFAULTS.keys()) - {"source", "volume"}
         self.stages: Dict[str, Dict] = {
             s["stage"]: {
                 "source": s["source"],
@@ -288,6 +306,8 @@ class MedusaYAMLInterpreter:
         logger: Optional[logging.Logger] = None,
         yes: bool = False,
         eln_exp_id: Optional[int] = None,
+        step_ranges: Optional[List[str]] = None,
+        random_seed: Optional[int] = None,
     ):
         self.yaml_path = yaml_path
         self.dry_run = dry_run
@@ -295,6 +315,10 @@ class MedusaYAMLInterpreter:
         self.output_path = output_path
         self.yes = yes
         self.eln_exp_id = eln_exp_id
+        self._step_ranges = step_ranges  # raw range strings; resolved to a set after compilation
+        self._step_filter: Optional[set] = None
+        self._random_seed = random_seed
+        self._rng = random.Random(random_seed)  # isolated RNG — doesn't affect global random state
         self.cfg = load_yaml(yaml_path)
         self.metadata = self.cfg.get("metadata", {})
         log_file = self.metadata.get("log_file") or (
@@ -327,8 +351,11 @@ class MedusaYAMLInterpreter:
         self.medusa: Optional[Any] = None
         self._sim_env: Optional[Any] = None  # MedusaSimulationEnvironment, held for snapshot()
         self._transfer_order: str = self.metadata.get("transfer_order", "replicate")
-        # Compiled output accumulator
+        # Compiled plan — populated at experiment start before any execution
         self._compiled_stages: List[Dict] = []
+        self._plan: List[Dict] = []   # flat list of every compiled action across all stages
+        self._current_step: int = 0
+        self._total_steps: int = 0
 
     # ------------------------------------------------------------------
     # Public entry point
@@ -358,9 +385,36 @@ class MedusaYAMLInterpreter:
             self._eln_upload_start()
 
         # Clear any stale intervention flag files from a previously stopped experiment
-        from pathlib import Path
         Path("/tmp/medusa_intervention.json").unlink(missing_ok=True)
         Path("/tmp/medusa_intervention.ack").unlink(missing_ok=True)
+
+        # Pre-compile the full action plan and write it to a known location for the web monitor
+        self._compile_all_stages()
+        if self._step_ranges:
+            self._step_filter = parse_step_ranges(self._step_ranges, total=self._total_steps)
+        compiled_plan_path = Path("/tmp/medusa_compiled.yaml")
+        self._write_compiled_to_path(compiled_plan_path)
+        self.logger.info(
+            f"Compiled plan written to {compiled_plan_path} "
+            f"({self._total_steps} total steps across {len(self.stages)} stages)"
+        )
+        if self._step_filter is not None:
+            active_count = sum(1 for i in range(1, self._total_steps + 1) if i in self._step_filter)
+            skipped_count = self._total_steps - active_count
+            self.logger.info(
+                f"Step filter active: {active_count} steps will execute, "
+                f"{skipped_count} will be skipped"
+            )
+
+        # Copy the graph layout file so the web monitor always has the current graph
+        graph_layout = self.metadata.get("graph_layout")
+        if graph_layout:
+            graph_src = Path(__file__).parent / "tasks" / graph_layout
+            if graph_src.exists():
+                shutil.copy2(graph_src, "/tmp/current_graph.json")
+                self.logger.info("Graph layout copied to /tmp/current_graph.json")
+            else:
+                self.logger.warning(f"Graph layout file not found: {graph_src}")
 
         t0 = time.time()
         self.logger.info(f"{mode_tag}Experiment start time: {datetime.now().isoformat()}")
@@ -476,149 +530,270 @@ class MedusaYAMLInterpreter:
                 slack_alert(f"⚠️ MEDUSA WARNING: {msg}", self.logger)
 
     # ------------------------------------------------------------------
-    # Stage execution
+    # Pre-compilation pass (resolve YAML → flat action dicts, no hardware)
     # ------------------------------------------------------------------
-    def _run_stage(self, stage: ExperimentStage) -> None:
-        """
-        Execute all actions in a stage sequentially.
-        Args:
-            stage: The stage to execute.
-        """
-        if self.sim:
-            mode_tag = "[SIM] "
-        elif self.dry_run:
-            mode_tag = "[DRY RUN] "
-        else:
-            mode_tag = ""
-
-        self.logger.info(f"{mode_tag}--- BEGIN stage '{stage.name}' ---")
-        compiled_actions: List[Dict] = []
-
-        for action in stage.actions:
-            action_type = action.get("action")
-            try:
-                result = self._dispatch_action(action_type, action, stage.name)
-                if result:
-                    compiled_actions.extend(result)
-            except Exception as e:
-                msg = f"Action '{action_type}' in stage '{stage.name}' failed: {e}"
-                self.logger.error(msg)
-                slack_alert(f"🚨 MEDUSA ERROR: {msg}", self.logger)
-                # Continue with next action
-
-        self._compiled_stages.append({
-            "stage": stage.name,
-            "at": self._seconds_to_duration_str(stage.offset_seconds),
-            "actions": compiled_actions,
-        })
-        self.logger.info(f"{mode_tag}--- END stage '{stage.name}' ---")
-
-    def _dispatch_action(
-        self,
-        action_type: str,
-        action: Dict,
-        stage_name: str,
-    ) -> Optional[List[Dict]]:
-        """
-        Route a single action dict to the appropriate handler.
-        Args:
-            action_type: The 'action' field value.
-            action: Full action dict.
-            stage_name: Current stage name (needed for execute_treatment).
-        Returns:
-            List of compiled logical action dicts, or None.
-        """
-        handlers = {
-            "execute_treatment":   lambda: self._action_execute_treatment(stage_name),
-            "heat_stir":           lambda: self._action_heat_stir(action),
-            "transfer":            lambda: self._action_transfer(action),
-            "slack_alert":         lambda: self._action_slack_alert(action),
-            "manual_intervention": lambda: self._action_manual_intervention(action),
-            "exchange_atmosphere": lambda: self._action_exchange_atmosphere(action),
-            "gas_connection":      lambda: self._action_gas_connection(action),
-            "delay":               lambda: self._action_delay(action),
-        }
-        handler = handlers.get(action_type)
-        if handler is None:
-            self.logger.warning(f"Unknown action type: '{action_type}'. Skipping.")
-            return None
-        return handler()
-
-    # ------------------------------------------------------------------
-    # Action handlers — each returns a list of compiled action dicts
-    # ------------------------------------------------------------------
-    def _action_execute_treatment(self, stage_name: str) -> List[Dict]:
-        """
-        Dispatch transfers to all treatments active at this stage.
-        Ordering is controlled by self._transfer_order.
-        Args:
-            stage_name: Current stage name.
-        Returns:
-            List of compiled transfer action dicts.
-        """
+    def _compile_execute_treatment(self, stage_name: str) -> List[Dict]:
+        """Resolve execute_treatment into per-vial transfer dicts without issuing hardware calls."""
         compiled = []
-        # Build list of (treatment, vial_index) pairs for active treatments
         active = [t for t in self.treatments if t.participates_in(stage_name)]
         if not active:
             self.logger.info(f"No treatments active at stage '{stage_name}'.")
             return compiled
-
         max_replicates = max(len(t.vials) for t in active)
-
         if self._transfer_order == "replicate":
-            pairs = [
-                (treatment, idx)
-                for idx in range(max_replicates)
-                for treatment in active
-                if idx < len(treatment.vials)
-            ]
+            pairs = [(t, i) for i in range(max_replicates) for t in active if i < len(t.vials)]
         elif self._transfer_order == "treatment":
-            pairs = [
-                (treatment, idx)
-                for treatment in active
-                for idx in range(len(treatment.vials))
-            ]
+            pairs = [(t, i) for t in active for i in range(len(t.vials))]
         elif self._transfer_order == "random":
-            pairs = [
-                (treatment, idx)
-                for treatment in active
-                for idx in range(len(treatment.vials))
-            ]
-            random.shuffle(pairs)
+            pairs = [(t, i) for t in active for i in range(len(t.vials))]
+            self._rng.shuffle(pairs)
         else:
-            self.logger.warning(
-                f"Unknown transfer_order '{self._transfer_order}'. Falling back to 'replicate'."
-            )
-            pairs = [
-                (treatment, idx)
-                for idx in range(max_replicates)
-                for treatment in active
-                if idx < len(treatment.vials)
-            ]
-
+            self.logger.warning(f"Unknown transfer_order '{self._transfer_order}'. Falling back to 'replicate'.")
+            pairs = [(t, i) for i in range(max_replicates) for t in active if i < len(t.vials)]
         for treatment, idx in pairs:
             vial = treatment.vials[idx]
             params = treatment.stage_params(stage_name)
-            source = params["source"]
-            volume = params["volume"]
             transfer_params = {k: params[k] for k in TRANSFER_DEFAULTS}
-            compiled_entry = {
+            compiled.append({
                 "action": "transfer",
                 "treatment": treatment.name,
-                "source": source,
+                "source": params["source"],
                 "destination": vial,
-                "volume_mL": volume,
+                "volume_mL": params["volume"],
                 **transfer_params,
-            }
-            compiled.append(compiled_entry)
-            self._execute_transfer(
-                source=source,
-                destination=vial,
-                volume=volume,
-                transfer_params=transfer_params,
-                label=f"[treatment={treatment.name}, vial={vial}]",
-            )
+            })
         return compiled
+
+    def _compile_stage_actions(self, stage: "ExperimentStage") -> List[Dict]:
+        """Resolve all raw YAML actions for one stage into compiled dicts. No hardware side effects."""
+        compiled = []
+        for action in stage.actions:
+            action_type = action.get("action")
+            if action_type == "execute_treatment":
+                compiled.extend(self._compile_execute_treatment(stage.name))
+            elif action_type == "heat_stir":
+                compiled.append({
+                    "action": "heat_stir",
+                    "hotplate": action["hotplate"],
+                    "temp": int(action["temp"]),
+                    "rpm": int(action["rpm"]),
+                })
+            elif action_type == "transfer":
+                transfer_params = {k: action.get(k, self._global_defaults[k]) for k in TRANSFER_DEFAULTS}
+                compiled.append({
+                    "action": "transfer",
+                    "source": action["source"],
+                    "destination": action["destination"],
+                    "volume_mL": float(action["volume_mL"]),
+                    **transfer_params,
+                })
+            elif action_type == "slack_alert":
+                compiled.append({"action": "slack_alert", "message": action["message"]})
+            elif action_type == "manual_intervention":
+                compiled.append({"action": "manual_intervention", "message": action["message"]})
+            elif action_type == "exchange_atmosphere":
+                c: Dict = {
+                    "action": "exchange_atmosphere",
+                    "vessel": action["vessel"],
+                    "method": action.get("method", "auto"),
+                    "cycles": int(action.get("cycles", 3)),
+                    "delay": float(action.get("delay", 5)),
+                    "vacuum_time": float(action["vacuum_time"]) if "vacuum_time" in action else None,
+                }
+                if "pump_id" in action:
+                    c["pump_id"] = action["pump_id"]
+                if "volume_mL" in action:
+                    c["volume_mL"] = float(action["volume_mL"])
+                if "speed" in action:
+                    c["speed"] = float(action["speed"])
+                if "flush_time" in action:
+                    c["flush_time"] = float(action["flush_time"])
+                compiled.append(c)
+            elif action_type == "gas_connection":
+                compiled.append({
+                    "action": "gas_connection",
+                    "vessel": action["vessel"],
+                    "refill": bool(action.get("refill", False)),
+                    "vacuum": bool(action.get("vacuum", False)),
+                })
+            elif action_type == "delay":
+                compiled.append({"action": "delay", "duration": str(action["duration"])})
+            else:
+                self.logger.warning(f"Unknown action type: '{action_type}'. Skipping.")
+        return compiled
+
+    def _compile_all_stages(self) -> None:
+        """
+        Pre-compile every stage into resolved action dicts and store the flat plan.
+        Called once at experiment start before any hardware interaction.
+        Populates self._compiled_stages, self._plan, and self._total_steps.
+        """
+        self._compiled_stages = []
+        self._plan = []
+        for stage in self.stages:
+            actions = self._compile_stage_actions(stage)
+            self._compiled_stages.append({
+                "stage": stage.name,
+                "at": self._seconds_to_duration_str(stage.offset_seconds),
+                "actions": actions,
+            })
+            self._plan.extend(actions)
+        self._total_steps = len(self._plan)
+
+    # ------------------------------------------------------------------
+    # Stage execution
+    # ------------------------------------------------------------------
+    def _run_stage(self, stage: ExperimentStage) -> None:
+        """Execute pre-compiled actions for one stage, logging step progress."""
+        mode_tag = "[SIM] " if self.sim else "[DRY RUN] " if self.dry_run else ""
+        self.logger.info(f"{mode_tag}--- BEGIN stage '{stage.name}' ---")
+        stage_entry = next(s for s in self._compiled_stages if s["stage"] == stage.name)
+        for compiled in stage_entry["actions"]:
+            self._current_step += 1
+            desc = self._action_description(compiled)
+            if self._step_filter is not None and self._current_step not in self._step_filter:
+                self.logger.info(
+                    f"{mode_tag}Skipping {desc}, Step {self._current_step}/{self._total_steps}"
+                )
+                continue
+            self.logger.info(
+                f"{mode_tag}Executing {desc}, Step {self._current_step}/{self._total_steps}"
+            )
+            try:
+                self._execute_compiled_action(compiled)
+            except Exception as e:
+                msg = f"Action '{compiled.get('action')}' in stage '{stage.name}' failed: {e}"
+                self.logger.error(msg)
+                slack_alert(f"🚨 MEDUSA ERROR: {msg}", self.logger)
+        self.logger.info(f"{mode_tag}--- END stage '{stage.name}' ---")
+
+    def _action_description(self, compiled: Dict) -> str:
+        """Return a short human-readable description of a compiled action for step logging."""
+        action_type = compiled.get("action", "unknown")
+        if action_type == "transfer":
+            if "treatment" in compiled:
+                return f"transfer ({compiled['treatment']} → {compiled['destination']})"
+            return f"transfer ({compiled['source']} → {compiled['destination']})"
+        if action_type == "heat_stir":
+            return f"heat_stir ({compiled['hotplate']}, {compiled['temp']}°C, {compiled['rpm']} rpm)"
+        if action_type == "delay":
+            return f"delay ({compiled['duration']})"
+        if action_type == "exchange_atmosphere":
+            return f"exchange_atmosphere ({compiled['vessel']})"
+        if action_type == "gas_connection":
+            return f"gas_connection ({compiled['vessel']})"
+        return action_type
+
+    def _execute_compiled_action(self, compiled: Dict) -> None:
+        """Dispatch a pre-compiled action dict to the appropriate hardware call."""
+        action_type = compiled.get("action")
+        mode_tag = "[SIM] " if self.sim else "[DRY RUN] " if self.dry_run else ""
+
+        if action_type == "transfer":
+            transfer_params = {k: compiled[k] for k in TRANSFER_DEFAULTS if k in compiled}
+            label = (
+                f"[treatment={compiled['treatment']}, vial={compiled['destination']}]"
+                if "treatment" in compiled else "[one-off]"
+            )
+            self._execute_transfer(
+                source=compiled["source"],
+                destination=compiled["destination"],
+                volume=compiled["volume_mL"],
+                transfer_params=transfer_params,
+                label=label,
+            )
+
+        elif action_type == "heat_stir":
+            self.logger.info(
+                f"{mode_tag}heat_stir: hotplate='{compiled['hotplate']}', "
+                f"temp={compiled['temp']}°C, rpm={compiled['rpm']}"
+            )
+            if not self.dry_run:
+                # heat_stir in Medusa.py operates on a vessel, not directly on a hotplate.
+                # The hotplate lookup is automatic. If the YAML specifies the hotplate node
+                # directly, we need to find a connected vessel, or we call the hotplate directly.
+                # TODO: Decide whether heat_stir YAML field is a vessel or hotplate name.
+                # For now, assume it's a vessel name consistent with Medusa.heat_stir signature.
+                assert self.medusa is not None
+                self.medusa.heat_stir(
+                    vessel=compiled["hotplate"],  # NOTE: rename YAML field to 'vessel' in future
+                    temperature=compiled["temp"],
+                    rpm=compiled["rpm"],
+                )
+
+        elif action_type == "slack_alert":
+            self.logger.info(f"{mode_tag}slack_alert: {compiled['message']}")
+            if not self.dry_run and not self.sim:
+                slack_alert(compiled["message"], self.logger)
+
+        elif action_type == "manual_intervention":
+            message = compiled["message"]
+            if self.sim:
+                self.logger.info(f"[SIM] Skipping manual_intervention: {message}")
+            else:
+                self.logger.info(f"MANUAL INTERVENTION REQUIRED: {message}")
+                if not self.dry_run:
+                    print(f"\n{'='*60}")
+                    print("  ⚠️  MANUAL INTERVENTION REQUIRED")
+                    print(f"  {message}")
+                    print(f"{'='*60}")
+                    try:
+                        input("  Press Enter to continue...")
+                    except EOFError:
+                        # No interactive stdin (e.g. launched by Flask) — wait for /control/continue
+                        print("  Waiting for /control/continue signal...")
+                        _req = Path("/tmp/medusa_intervention.json")
+                        _ack = Path("/tmp/medusa_intervention.ack")
+                        _req.write_text(json.dumps({"message": message}))
+                        try:
+                            while not _ack.exists():
+                                time.sleep(0.5)
+                        finally:
+                            _req.unlink(missing_ok=True)
+                            _ack.unlink(missing_ok=True)
+                    self.logger.info("Manual intervention acknowledged. Continuing.")
+
+        elif action_type == "delay":
+            duration_str = compiled["duration"]
+            seconds = parse_duration(duration_str)
+            self.logger.info(f"{mode_tag}delay: {duration_str} ({int(seconds)}s)")
+            if not self.dry_run and not self.sim:
+                time.sleep(seconds)
+
+        elif action_type == "exchange_atmosphere":
+            self.logger.info(
+                f"{mode_tag}exchange_atmosphere: vessel={compiled['vessel']}, "
+                f"method={compiled['method']}, cycles={compiled['cycles']}, delay={compiled['delay']}s"
+            )
+            if not self.dry_run:
+                assert self.medusa is not None
+                self.medusa.atmos_change(
+                    vessel=compiled["vessel"],
+                    cycles=compiled["cycles"],
+                    method=compiled["method"],
+                    pump_id=compiled.get("pump_id"),
+                    volume=compiled.get("volume_mL"),
+                    speed=compiled.get("speed"),
+                    delay=compiled["delay"],
+                    vacuum_time=compiled.get("vacuum_time"),
+                    flush_time=compiled.get("flush_time"),
+                )
+
+        elif action_type == "gas_connection":
+            self.logger.info(
+                f"{mode_tag}gas_connection: vessel={compiled['vessel']}, "
+                f"refill={compiled['refill']}, vacuum={compiled['vacuum']}"
+            )
+            if not self.dry_run:
+                assert self.medusa is not None
+                self.medusa.gas_connection(
+                    vessel=compiled["vessel"],
+                    refill=compiled["refill"],
+                    vacuum=compiled["vacuum"],
+                )
+
+        else:
+            self.logger.warning(f"Unknown compiled action type: '{action_type}'. Skipping.")
 
     def _execute_transfer(
         self,
@@ -730,254 +905,29 @@ class MedusaYAMLInterpreter:
                     pre_rinse=0,
                 )
 
-    def _action_heat_stir(self, action: Dict) -> List[Dict]:
-        """
-        Set hotplate temperature and stir speed.
-        Args:
-            action: Action dict with 'hotplate', 'temp', 'rpm'.
-        Returns:
-            List with one compiled action dict.
-        """
-        hotplate = action["hotplate"]
-        temp = int(action["temp"])
-        rpm = int(action["rpm"])
-
-        if self.sim:
-            mode_tag = "[SIM] "
-        elif self.dry_run:
-            mode_tag = "[DRY RUN] "
-        else:
-            mode_tag = ""
-
-        self.logger.info(
-            f"{mode_tag}heat_stir: hotplate='{hotplate}', temp={temp}°C, rpm={rpm}"
-        )
-        if not self.dry_run:
-            # heat_stir in Medusa.py operates on a vessel, not directly on a hotplate.
-            # The hotplate lookup is automatic. If the YAML specifies the hotplate node
-            # directly, we need to find a connected vessel, or we call the hotplate directly.
-            # TODO: Decide whether heat_stir YAML field is a vessel or hotplate name.
-            # For now, assume it's a vessel name consistent with Medusa.heat_stir signature.
-            self.medusa.heat_stir(
-                vessel=hotplate,  # NOTE: rename YAML field to 'vessel' in future
-                # heat=heat,
-                temperature=temp,
-                # stir=stir,
-                rpm=rpm,
-            )
-        return [{"action": "heat_stir", "hotplate": hotplate, "temp": temp, "rpm": rpm}]
-
-    def _action_transfer(self, action: Dict) -> List[Dict]:
-        """
-        One-off explicit transfer (not treatment-driven).
-        Args:
-            action: Action dict with 'source', 'destination', 'volume_mL', and optional transfer overrides.
-        Returns:
-            List with one compiled action dict.
-        """
-        source = action["source"]
-        destination = action["destination"]
-        volume = float(action["volume_mL"])
-        transfer_params = {k: action.get(k, self._global_defaults[k]) for k in TRANSFER_DEFAULTS}
-        self._execute_transfer(
-            source=source,
-            destination=destination,
-            volume=volume,
-            transfer_params=transfer_params,
-            label="[one-off]",
-        )
-        return [{
-            "action": "transfer",
-            "source": source,
-            "destination": destination,
-            "volume_mL": volume,
-            **transfer_params,
-        }]
-
-    def _action_slack_alert(self, action: Dict) -> List[Dict]:
-        """
-        Send a Slack message.
-        Args:
-            action: Action dict with 'message'.
-        Returns:
-            List with one compiled action dict.
-        """
-        message = action["message"]
-        if self.sim:
-            mode_tag = "[SIM] "
-        elif self.dry_run:
-            mode_tag = "[DRY RUN] "
-        else:
-            mode_tag = ""
-        self.logger.info(f"{mode_tag}slack_alert: {message}")
-        if not self.dry_run and not self.sim:
-            slack_alert(message, self.logger)
-        return [{"action": "slack_alert", "message": message}]
-
-    def _action_manual_intervention(self, action: Dict) -> List[Dict]:
-        """
-        Pause execution and wait for keyboard confirmation.
-        Skipped automatically in sim mode.
-        Args:
-            action: Action dict with 'message'.
-        Returns:
-            List with one compiled action dict.
-        """
-        message = action["message"]
-        if self.sim:
-            self.logger.info(f"[SIM] Skipping manual_intervention: {message}")
-        else:
-            self.logger.info(f"MANUAL INTERVENTION REQUIRED: {message}")
-            if not self.dry_run:
-                from pathlib import Path
-                print(f"\n{'='*60}")
-                print(f"  ⚠️  MANUAL INTERVENTION REQUIRED")
-                print(f"  {message}")
-                print(f"{'='*60}")
-                try:
-                    input("  Press Enter to continue...")
-                except EOFError:
-                    # No interactive stdin (e.g. launched by Flask) — wait for /control/continue
-                    print("  Waiting for /control/continue signal...")
-                    _req = Path("/tmp/medusa_intervention.json")
-                    _ack = Path("/tmp/medusa_intervention.ack")
-                    _req.write_text(json.dumps({"message": message}))
-                    try:
-                        while not _ack.exists():
-                            time.sleep(0.5)
-                    finally:
-                        _req.unlink(missing_ok=True)
-                        _ack.unlink(missing_ok=True)
-                self.logger.info("Manual intervention acknowledged. Continuing.")
-        return [{"action": "manual_intervention", "message": message}]
-
-    def _action_delay(self, action: Dict) -> List[Dict]:
-        """
-        Pause execution for a fixed duration.
-        Args:
-            action: Action dict with 'duration' (e.g. '30s', '5m', '1h30m').
-        Returns:
-            List with one compiled action dict.
-        """
-        duration_str = str(action["duration"])
-        seconds = parse_duration(duration_str)
-
-        mode_tag = "[SIM] " if self.sim else "[DRY RUN] " if self.dry_run else ""
-        self.logger.info(f"{mode_tag}delay: {duration_str} ({int(seconds)}s)")
-
-        if not self.dry_run and not self.sim:
-            time.sleep(seconds)
-
-        return [{"action": "delay", "duration": duration_str}]
-
-    # ------------------------------------------------------------------
-    # TBD gas actions
-    # ------------------------------------------------------------------
-    def _action_exchange_atmosphere(self, action: Dict) -> List[Dict]:
-        """
-        Exchange the atmosphere of a vessel using atmos_change.
-
-        YAML keys:
-            vessel (str): target vessel node ID
-            cycles (int, optional): exchange iterations for pump/schlenk methods (default 3)
-            method (str, optional): "auto" | "pump" | "schlenk" | "flush" (default "auto")
-            pump_id (str, optional): overrides defaults["pump"]
-            volume_mL (float, optional): mL per pump cycle; defaults to one syringe stroke
-            speed (float, optional): mL/min draw+dispense speed for pump method
-            delay (float, optional): seconds hold per evacuation/refill step (default 5)
-            flush_time (float, optional): seconds of gas flush for flush method; defaults to delay
-        """
-        vessel = action["vessel"]
-        cycles = int(action.get("cycles", 3))
-        method = action.get("method", "auto")
-        pump_id = action.get("pump_id")
-        volume = float(action["volume_mL"]) if "volume_mL" in action else None
-        speed = float(action["speed"]) if "speed" in action else None
-        delay = float(action.get("delay", 5))
-        vacuum_time = float(action["vacuum_time"]) if "vacuum_time" in action else None
-        flush_time = float(action["flush_time"]) if "flush_time" in action else None
-
-        mode_tag = "[SIM] " if self.sim else "[DRY RUN] " if self.dry_run else ""
-        self.logger.info(
-            f"{mode_tag}exchange_atmosphere: vessel={vessel}, method={method}, "
-            f"cycles={cycles}, delay={delay}s"
-        )
-
-        if not self.dry_run:
-            assert self.medusa is not None
-            self.medusa.atmos_change(
-                vessel=vessel,
-                cycles=cycles,
-                method=method,
-                pump_id=pump_id,
-                volume=volume,
-                speed=speed,
-                delay=delay,
-                vacuum_time=vacuum_time,
-                flush_time=flush_time,
-            )
-
-        compiled = {
-            "action": "exchange_atmosphere",
-            "vessel": vessel,
-            "method": method,
-            "cycles": cycles,
-            "delay": delay,
-            "vacuum_time": vacuum_time,
-        }
-        if pump_id is not None:
-            compiled["pump_id"] = pump_id
-        if volume is not None:
-            compiled["volume_mL"] = volume
-        if speed is not None:
-            compiled["speed"] = speed
-        if flush_time is not None:
-            compiled["flush_time"] = flush_time
-        return [compiled]
-
-    def _action_gas_connection(self, action: Dict) -> List[Dict]:
-        """
-        Open or close the gas and/or vacuum relay connected to a vessel.
-
-        YAML keys:
-            vessel (str): target vessel node ID
-            refill (bool, optional): True to open the gas relay (default False)
-            vacuum (bool, optional): True to open the vacuum relay (default False)
-        """
-        vessel = action["vessel"]
-        refill = bool(action.get("refill", False))
-        vacuum = bool(action.get("vacuum", False))
-
-        mode_tag = "[SIM] " if self.sim else "[DRY RUN] " if self.dry_run else ""
-        self.logger.info(
-            f"{mode_tag}gas_connection: vessel={vessel}, refill={refill}, vacuum={vacuum}"
-        )
-
-        if not self.dry_run:
-            assert self.medusa is not None
-            self.medusa.gas_connection(vessel=vessel, refill=refill, vacuum=vacuum)
-
-        return [{"action": "gas_connection", "vessel": vessel, "refill": refill, "vacuum": vacuum}]
-
     # ------------------------------------------------------------------
     # Compiled output
     # ------------------------------------------------------------------
-    def _write_compiled_output(self) -> None:
-        """
-        Write a fully resolved logical-action summary YAML to self.output_path.
-        execute_treatment entries are expanded into explicit per-vial transfers.
-        """
+    def _write_compiled_to_path(self, path: Path) -> None:
+        """Write the pre-compiled stage plan to a YAML file at the given path."""
         output = {
             "metadata": {
                 "name": self.metadata.get("name"),
                 "compiled_at": datetime.now().isoformat(),
                 "source_file": str(self.yaml_path),
                 "transfer_order": self._transfer_order,
+                "random_seed": self._random_seed,
+                "total_steps": self._total_steps,
             },
             "stages": self._compiled_stages,
         }
-        with open(self.output_path, "w") as f:
+        with open(path, "w") as f:
             yaml.dump(output, f, default_flow_style=False, sort_keys=False, allow_unicode=True)
+
+    def _write_compiled_output(self) -> None:
+        """Write the compiled plan to self.output_path (used when --output is passed)."""
+        assert self.output_path is not None
+        self._write_compiled_to_path(self.output_path)
         self.logger.info(f"Compiled output written to: {self.output_path}")
     def _eln_upload_file(self, local_path: Path, upload_name: str, headers: Dict, mime_type: str = "text/plain") -> None:
         """POST a single file to the ELN uploads endpoint, named upload_name."""
@@ -1259,11 +1209,37 @@ Examples:
         default=None,
         help=("Experiment ID to upload yaml and metadata to ELN. Requires ELN_API_KEY environment variable to be set.")
     )
+    parser.add_argument(
+        "--steps",
+        nargs="+",
+        metavar="RANGE",
+        default=None,
+        help=(
+            "Only execute steps in the specified ranges (1-indexed). "
+            "Accepts individual steps and inclusive ranges joined by ':'. "
+            "Example: --steps 1:5 30:36  or  --steps 3 7 30:36"
+        ),
+    )
+    parser.add_argument(
+        "--seed",
+        type=int,
+        default=None,
+        metavar="N",
+        help="Random seed for reproducible transfer ordering when transfer_order is 'random'.",
+    )
     args = parser.parse_args()
 
     if not args.yaml_file.exists():
         print(f"Error: file not found: {args.yaml_file}")
         sys.exit(1)
+
+    if args.steps:
+        # Syntax check only — open-ended ranges like "3:" resolve after compilation
+        try:
+            parse_step_ranges(args.steps, total=999999)
+        except ValueError as e:
+            print(f"Error parsing --steps: {e}")
+            sys.exit(1)
 
     interpreter = MedusaYAMLInterpreter(
         yaml_path=args.yaml_file,
@@ -1271,7 +1247,9 @@ Examples:
         sim=args.sim,
         output_path=args.output,
         yes=args.yes,
-        eln_exp_id=args.eln_exp_id
+        eln_exp_id=args.eln_exp_id,
+        step_ranges=args.steps,
+        random_seed=args.seed,
     )
     interpreter.run()
 
