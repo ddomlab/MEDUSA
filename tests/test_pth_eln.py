@@ -1,5 +1,5 @@
 """
-Tests for the pth -> ELN reporting added to MedusaYAMLInterpreter:
+Tests for the pth -> ELN reporting in medusa_runner.eln.ELNReporter:
 _pth_stats, _log_pth, and _eln_patch_extra_fields.
 
 Run with: python3 -m unittest discover -s tests
@@ -7,21 +7,22 @@ Run with: python3 -m unittest discover -s tests
 import json
 import sys
 import unittest
+from datetime import datetime
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
-sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "src"))
 
-import experimentrunner as er
+from medusa_runner import eln
 
 
-def make_interpreter(eln_exp_id=55, api_key="test-key"):
-    """Build a MedusaYAMLInterpreter without running its heavy __init__."""
-    instance = er.MedusaYAMLInterpreter.__new__(er.MedusaYAMLInterpreter)
-    instance.logger = MagicMock()
-    instance.eln_exp_id = eln_exp_id
-    instance._load_eln_api_key = lambda: api_key
-    return instance
+def make_reporter(eln_exp_id=55, api_key="test-key"):
+    """Build an ELNReporter without touching the filesystem for the API key."""
+    reporter = eln.ELNReporter.__new__(eln.ELNReporter)
+    reporter.logger = MagicMock()
+    reporter.eln_exp_id = eln_exp_id
+    reporter._load_eln_api_key = lambda: api_key
+    return reporter
 
 
 def mock_response(json_data=None, status_code=200):
@@ -52,7 +53,7 @@ SAMPLE_READINGS = [
 
 class PthStatsTests(unittest.TestCase):
     def test_mean_and_stdev_per_channel(self):
-        stats = er.MedusaYAMLInterpreter._pth_stats(None, SAMPLE_READINGS)
+        stats = eln.ELNReporter._pth_stats(None, SAMPLE_READINGS)
         self.assertAlmostEqual(stats["pressure"]["mean"], 100845.5)
         self.assertAlmostEqual(stats["temperature"]["mean"], 20.59)
         self.assertAlmostEqual(stats["humidity"]["mean"], 31.28)
@@ -61,13 +62,13 @@ class PthStatsTests(unittest.TestCase):
         self.assertIsNotNone(stats["humidity"]["stdev"])
 
     def test_single_reading_has_no_stdev(self):
-        stats = er.MedusaYAMLInterpreter._pth_stats(None, [SAMPLE_READINGS[0]])
+        stats = eln.ELNReporter._pth_stats(None, [SAMPLE_READINGS[0]])
         self.assertEqual(stats["pressure"]["mean"], 100840.8)
         self.assertIsNone(stats["pressure"]["stdev"])
 
     def test_ignores_non_numeric_and_unmatched_keys(self):
         readings = [{"time": 1, "device_id": "lab-1", "note": "calibration run"}]
-        stats = er.MedusaYAMLInterpreter._pth_stats(None, readings)
+        stats = eln.ELNReporter._pth_stats(None, readings)
         for category in ("pressure", "temperature", "humidity"):
             self.assertIsNone(stats[category]["mean"])
             self.assertIsNone(stats[category]["stdev"])
@@ -75,13 +76,13 @@ class PthStatsTests(unittest.TestCase):
 
 class LogPthTests(unittest.TestCase):
     def setUp(self):
-        self.instance = make_interpreter()
-        self.start = er.datetime(2026, 6, 20, 10, 0)
-        self.end = er.datetime(2026, 6, 22, 10, 17)
+        self.reporter = make_reporter()
+        self.start = datetime(2026, 6, 20, 10, 0)
+        self.end = datetime(2026, 6, 22, 10, 17)
 
-    @patch("experimentrunner.requests.patch")
-    @patch("experimentrunner.requests.post")
-    @patch("experimentrunner.requests.get")
+    @patch("medusa_runner.eln.requests.patch")
+    @patch("medusa_runner.eln.requests.post")
+    @patch("medusa_runner.eln.requests.get")
     def test_uploads_raw_json_and_patches_extra_fields(self, mock_get, mock_post, mock_patch):
         captured_upload = {}
 
@@ -99,7 +100,7 @@ class LogPthTests(unittest.TestCase):
         mock_post.side_effect = capture_post
         mock_patch.return_value = mock_response({})
 
-        self.instance._log_pth(start=self.start, end=self.end)
+        self.reporter._log_pth(start=self.start, end=self.end)
 
         # Raw readings uploaded as a json file, not yaml
         self.assertEqual(captured_upload["name"], "pth.json")
@@ -147,16 +148,16 @@ class LogPthTests(unittest.TestCase):
             self.assertEqual(extra_fields[name]["position"], position)
         self.assertEqual(set(extra_fields), set(expected_positions))
 
-    @patch("experimentrunner.requests.get")
+    @patch("medusa_runner.eln.requests.get")
     def test_skips_when_api_key_missing(self, mock_get):
-        self.instance._load_eln_api_key = lambda: None
-        self.instance._log_pth(start=self.start, end=self.end)
+        self.reporter._load_eln_api_key = lambda: None
+        self.reporter._log_pth(start=self.start, end=self.end)
         mock_get.assert_not_called()
 
-    @patch("experimentrunner.requests.get", side_effect=er.requests.exceptions.ConnectionError("down"))
-    @patch("experimentrunner.requests.patch")
+    @patch("medusa_runner.eln.requests.get", side_effect=eln.requests.exceptions.ConnectionError("down"))
+    @patch("medusa_runner.eln.requests.patch")
     def test_skips_metadata_update_when_fetch_fails(self, mock_patch, mock_get):
-        self.instance._log_pth(start=self.start, end=self.end)
+        self.reporter._log_pth(start=self.start, end=self.end)
         mock_patch.assert_not_called()
 
 

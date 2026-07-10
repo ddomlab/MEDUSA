@@ -1,31 +1,62 @@
 # MEDUSA
-This repository contains several submodules--all of which are hosted on GitLab, and some of which are private repositories. As such, the codee in those repositories cannot be accessed directly from this repository, but can be found at https://gitlab.com/aspuru-guzik-group/self-driving-lab 
 
-All device modules can be publicly accessed. They cannot be accessed via the web interface but after cloning the repository, can be pulled by running
-`git submodule update --remote --merge`
-If you are doing development, please make sure to switch to a branch to do work, or it is difficult to save.
+YAML-based experiment runner for the MEDUSA laboratory automation platform.
+The interpreter lives in the installable `medusa-runner` package under
+[src/medusa_runner/](src/medusa_runner/); experiments are described as YAML
+"programs" and executed against the `medusa` hardware-control package
+(themachine-pycontrol).
 
-themachine-pycontrol is a private repository
+This repository also references GitLab submodules (some private); see
+https://gitlab.com/aspuru-guzik-group/self-driving-lab. Device modules can be
+pulled with `git submodule update --remote --merge`.
 
+## Installation
 
-Once you've created your repo from the template, you should do the following on the local machine:
-1. Clone the repository to your local machine.
-2. Edit `environment.yml` to add the environment name, Python version, and any necessary packages.
-3. Create a new conda environment using the `environment.yml` file: `conda env create -f environment.yml`.
-4. Activate the new environment: `conda activate <environment_name>`.
-5. Install `pre-commit` hooks: `pre-commit install`.
+```bash
+conda env create -f environment.yml
+conda activate MEDUSA
+pip install -e .
+pre-commit install
+```
 
-## `.gitignore`
-The `.gitignore` file is configured to ignore common files and directories that should not be committed to the repository. The file is based on the `Python.gitignore` template provided by GitHub. Ignore statements for IDE files and directories are also included, as well as the `.DS_Store` file that macOS creates.
+## Usage
 
-## `.pre-commit-config.yaml`
-Pre-commits are run automatically on the local machine when a commit is made. They ensure that code is properly formatted and that there are no errors. We use `ruff` for linting and code formatting.
+```bash
+medusa-run programs/experiment.yaml            # live run (asks for confirmation)
+medusa-run experiment.yaml --dry-run           # log only, no hardware; bare names resolve in programs/
+medusa-run experiment.yaml --sim               # run against medusa.sim (see sim.md)
+medusa-run experiment.yaml --sim --output compiled.yaml
+medusa-run experiment.yaml --steps 1:5 30:36   # execute a subset of steps
+python3 -m medusa_runner experiment.yaml       # equivalent module form
+```
 
-## `environment.yml`
-The `environment.yml` file is used to create a new conda environment with the necessary packages for the project. The file should be edited to include the environment name, Python version, and any necessary packages.
+`experimentrunner.py` at the repo root is a backwards-compatible shim for
+callers (e.g. medusa-server's control blueprint) that still invoke
+`python3 experimentrunner.py ...`; it pins the working directory to this repo.
 
-## `LICENSE`
-By default, our code is provided under the MIT License, but can be modified if necessary.
+## Working directory layout
 
-## `README.md`
-This file provides a brief overview of the repository and should be updated to include information about the project, installation instructions, usage, etc.
+The runner resolves everything against a working directory (`--workdir`,
+`$MEDUSA_WORKDIR`, or the current directory):
+
+| Directory | Contents |
+|---|---|
+| `programs/` | Experiment YAML files (served as the "programs" managed dir by medusa-server) |
+| `graphs/` | Machine graph JSONs (`nodes`/`links`), referenced by `metadata.graph_layout` |
+| `config/` | `default_settings/` (device defaults), `apikey.yaml` (ELN key — never commit), optional `slackbot.py` |
+| `logs/` | Run logs |
+| `tests/` | Unit tests (`python3 -m unittest discover -s tests`) and legacy scripts |
+
+## Package layout
+
+| Module | Responsibility |
+|---|---|
+| `medusa_runner.cli` | Argument parsing / entry point (`medusa-run`) |
+| `medusa_runner.runner` | `ExperimentRunner` — orchestration, stage scheduling, step filtering |
+| `medusa_runner.compiler` | `ExperimentCompiler` — YAML → flat compiled action plan (no hardware) |
+| `medusa_runner.executor` | `ActionExecutor` — dispatches compiled actions to Medusa (live/sim/dry-run) |
+| `medusa_runner.models` | `Treatment`, `ExperimentStage`, transfer defaults |
+| `medusa_runner.validation` | YAML loading and structural validation |
+| `medusa_runner.eln` | `ELNReporter` — elabFTW uploads and pth reporting |
+| `medusa_runner.paths` | Working-directory layout and shared `/tmp` contract paths |
+| `medusa_runner.utils` | Duration/step-range parsing, logging, Slack alerts |

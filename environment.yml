@@ -8,6 +8,8 @@ dependencies:  # Packages should be installed through conda if possible
   - pandas
   - pip:  # Install additional packages through pip if they're not available in the default conda channel
     - pyyaml
+    - requests
+    - -e .  # the medusa-runner package (this repo)
     # - -e ./src/devices/serial-device
     # - -e ./src/devices/valves
     # - -e ./src/devices/relay

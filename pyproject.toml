@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "medusa-runner"
+version = "1.0.0"
+description = "YAML-based instruction interpreter for the MEDUSA laboratory automation platform"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "pyyaml",
+    "requests",
+]
+
+[project.scripts]
+medusa-run = "medusa_runner.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
