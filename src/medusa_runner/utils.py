@@ -10,12 +10,14 @@ from typing import Any, List, Optional
 def parse_step_ranges(ranges: List[str], total: int = 0) -> set:
     """
     Parse step range strings into a set of 1-indexed step numbers.
-    Accepts individual steps ("3"), closed ranges ("1:5"), and open-ended
-    ranges ("3:" = from 3 to end, ":5" = from 1 to 5). Requires `total`
-    to resolve open ends; pass 0 to defer validation until total is known.
+    Accepts individual steps ("3"), closed ranges ("1:5" or "1-5"), and
+    open-ended ranges ("3:" = from 3 to end, ":5" = from 1 to 5). '-' and
+    ':' are interchangeable as range separators. Requires `total` to
+    resolve open ends; pass 0 to defer validation until total is known.
     """
     steps: set = set()
     for r in ranges:
+        r = r.replace("-", ":", 1)
         if ":" in r:
             parts = r.split(":", 1)
             start = int(parts[0]) if parts[0] else 1

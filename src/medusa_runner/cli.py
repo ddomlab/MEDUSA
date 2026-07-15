@@ -76,8 +76,8 @@ Examples:
         default=None,
         help=(
             "Only execute steps in the specified ranges (1-indexed). "
-            "Accepts individual steps and inclusive ranges joined by ':'. "
-            "Example: --steps 1:5 30:36  or  --steps 3 7 30:36"
+            "Accepts individual steps and inclusive ranges joined by ':' or '-'. "
+            "Example: --steps 1:5 30:36  or  --steps 3 7 30-36"
         ),
     )
     parser.add_argument(

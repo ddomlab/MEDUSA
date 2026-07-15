@@ -261,7 +261,7 @@ class ActionExecutor:
         if not isinstance(transfer_params['rinse_speed'], tuple):
             transfer_params['rinse_speed'] = (transfer_params['rinse_speed'], transfer_params['rinse_speed'])
         if not isinstance(transfer_params['flush_speed'], tuple):
-            transfer_params['flush_speed'] = (transfer_params['flush_speed'], transfer_params['flush_speed'])
+            transfer_params['flush_speed'] = (0.2, transfer_params['flush_speed']) # magic number -- reasonable default for draw speed of gas
 
         # In dry-run mode only, skip all hardware calls. In sim mode, self.medusa is
         # a simulated instance — calls proceed normally and are intercepted by sim drivers.
