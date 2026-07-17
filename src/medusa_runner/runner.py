@@ -14,6 +14,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Dict, List, Optional
 
+import yaml
+
 from .compiler import ExperimentCompiler, action_description, write_compiled_yaml
 from .eln import ELNReporter
 from .executor import ActionExecutor
@@ -23,6 +25,7 @@ from .paths import (
     CURRENT_GRAPH_PATH,
     INTERVENTION_ACK_PATH,
     INTERVENTION_REQUEST_PATH,
+    LIVE_COMMAND_PATH,
     Workdir,
 )
 from .utils import parse_step_ranges, setup_logger, slack_alert
@@ -70,6 +73,11 @@ class ExperimentRunner:
         self._random_seed = random_seed
         self._rng = random.Random(random_seed)  # isolated RNG — doesn't affect global random state
         self.cfg = load_yaml(yaml_path)
+        if "experiment" not in self.cfg and "stages" in self.cfg:
+            # Compiled-plan replay: compiled output uses a top-level 'stages' key and
+            # carries no treatments (transfers are already fully resolved).
+            self.cfg["experiment"] = self.cfg.pop("stages")
+            self.cfg.setdefault("treatments", [])
         self.metadata = self.cfg.get("metadata", {})
         log_file = self.metadata.get("log_file") or (
             re.sub(r"[^\w\-]", "_", self.metadata.get("name", "experiment"))
@@ -105,6 +113,7 @@ class ExperimentRunner:
         )
         # Compiled plan — populated at experiment start before any execution
         self._compiled_stages: List[Dict] = []
+        self._compiler: Optional[ExperimentCompiler] = None
         self._current_step: int = 0
         self._total_steps: int = 0
 
@@ -255,7 +264,7 @@ class ExperimentRunner:
         Called once at experiment start before any hardware interaction.
         Populates self._compiled_stages and self._total_steps.
         """
-        compiler = ExperimentCompiler(
+        self._compiler = ExperimentCompiler(
             stages=self.stages,
             treatments=self.treatments,
             global_defaults=self._global_defaults,
@@ -263,7 +272,7 @@ class ExperimentRunner:
             rng=self._rng,
             logger=self.logger,
         )
-        self._compiled_stages = compiler.compile()
+        self._compiled_stages = self._compiler.compile()
         self._total_steps = sum(len(s["actions"]) for s in self._compiled_stages)
 
     def _run_stage(self, stage: ExperimentStage) -> None:
@@ -271,7 +280,9 @@ class ExperimentRunner:
         mode_tag = self.executor.mode_tag
         self.logger.info(f"{mode_tag}--- BEGIN stage '{stage.name}' ---")
         stage_entry = next(s for s in self._compiled_stages if s["stage"] == stage.name)
-        for compiled in stage_entry["actions"]:
+        # Iterate a copy: a completed await_command session splices its received
+        # actions into stage_entry["actions"] in place.
+        for compiled in list(stage_entry["actions"]):
             self._current_step += 1
             desc = action_description(compiled)
             if self._step_filter is not None and self._current_step not in self._step_filter:
@@ -282,6 +293,9 @@ class ExperimentRunner:
             self.logger.info(
                 f"{mode_tag}Executing {desc}, Step {self._current_step}/{self._total_steps}"
             )
+            if compiled.get("action") in ("await_command", "exit_await_command"):
+                self._handle_await_action(stage, stage_entry, compiled)
+                continue
             try:
                 self.executor.execute(compiled)
             except Exception as e:
@@ -289,6 +303,131 @@ class ExperimentRunner:
                 self.logger.error(msg)
                 slack_alert(f"🚨 MEDUSA ERROR: {msg}", self.logger)
         self.logger.info(f"{mode_tag}--- END stage '{stage.name}' ---")
+
+    # ------------------------------------------------------------------
+    # Live command loop (await_command / exit_await_command)
+    # ------------------------------------------------------------------
+    def _handle_await_action(self, stage: ExperimentStage, stage_entry: Dict, compiled: Dict) -> None:
+        """Dispatch await_command/exit_await_command, which are handled by the runner (not the executor)."""
+        mode_tag = self.executor.mode_tag
+        if compiled["action"] == "exit_await_command":
+            # Only meaningful inside a live command loop, where it is consumed
+            # directly from the command file — here it is a no-op.
+            self.logger.info(f"{mode_tag}exit_await_command outside an await_command loop — skipping.")
+            return
+        if compiled.get("dummy"):
+            self.logger.info(f"{mode_tag}Replayed await_command session marker — not entering command loop.")
+            return
+        if self.dry_run:
+            self.logger.info("[DRY RUN] Would enter await_command loop.")
+            return
+        self._await_commands(stage, stage_entry, compiled)
+
+    def _read_command_file(self, path: Path) -> Optional[List]:
+        """Parse the live-command file. Returns None while the file is absent or mid-write."""
+        if not path.exists():
+            return None
+        try:
+            entries = yaml.safe_load(path.read_text())
+        except yaml.YAMLError:
+            return None  # likely a partial write; retry next poll
+        if entries is None:
+            return []
+        if not isinstance(entries, list):
+            self.logger.warning(f"Command file {path} must contain a YAML list of actions. Ignoring.")
+            return None
+        return entries
+
+    def _await_commands(self, stage: ExperimentStage, stage_entry: Dict, compiled: Dict) -> None:
+        """
+        Live-command loop for the await_command action.
+        Polls a command file (a YAML list of raw actions) and executes new
+        entries as they are appended, until an exit_await_command entry
+        arrives. All received actions are then spliced into the compiled plan
+        via _record_await_session so the session can be replayed verbatim.
+        """
+        command_path = Path(compiled.get("command_file", LIVE_COMMAND_PATH))
+        poll_interval = float(compiled.get("poll_interval", 2.0))
+        mode_tag = self.executor.mode_tag
+        # Stale commands from a previous session must not execute
+        command_path.unlink(missing_ok=True)
+        started_at = datetime.now().isoformat(timespec="seconds")
+        self.logger.info(
+            f"{mode_tag}await_command: polling {command_path} every {poll_interval}s. "
+            "Append actions as a YAML list; append '- action: exit_await_command' to finish."
+        )
+        received: List[Dict] = []
+        consumed = 0
+        exited = False
+        while not exited:
+            time.sleep(poll_interval)
+            entries = self._read_command_file(command_path)
+            if entries is None:
+                continue
+            if len(entries) < consumed:
+                self.logger.warning(
+                    f"Command file shrank ({len(entries)} entries < {consumed} consumed). "
+                    "Treating remaining entries as already executed."
+                )
+                consumed = len(entries)
+                continue
+            for raw in entries[consumed:]:
+                consumed += 1
+                if not isinstance(raw, dict) or "action" not in raw:
+                    self.logger.warning(f"Ignoring malformed command entry: {raw!r}")
+                    continue
+                if raw["action"] == "exit_await_command":
+                    self.logger.info("exit_await_command received — leaving command loop.")
+                    exited = True
+                    break
+                if raw["action"] == "await_command":
+                    self.logger.warning("Nested await_command received — ignoring.")
+                    continue
+                assert self._compiler is not None
+                for cmd in self._compiler.compile_actions([raw], stage.name):
+                    cmd["received_at"] = datetime.now().isoformat(timespec="seconds")
+                    self.logger.info(f"{mode_tag}Executing live command: {action_description(cmd)}")
+                    try:
+                        self.executor.execute(cmd)
+                    except Exception as e:
+                        msg = f"Live command '{cmd.get('action')}' in stage '{stage.name}' failed: {e}"
+                        self.logger.error(msg)
+                        slack_alert(f"🚨 MEDUSA ERROR: {msg}", self.logger)
+                    received.append(cmd)
+        command_path.unlink(missing_ok=True)
+        self._record_await_session(stage_entry, compiled, received, started_at)
+
+    def _record_await_session(
+        self, stage_entry: Dict, compiled: Dict, received: List[Dict], started_at: str
+    ) -> None:
+        """
+        Splice a completed await_command session into the compiled plan.
+        The live entry is replaced by a dummy await_command marker, the
+        received actions, and a dummy exit_await_command marker, so the
+        compiled output replays the session verbatim without re-entering the
+        command loop. Step counters (and any active step filter) shift by the
+        number of inserted steps so later step numbers stay consistent with
+        the updated plan.
+        """
+        start_marker = {"action": "await_command", "dummy": True, "started_at": started_at}
+        end_marker = {
+            "action": "exit_await_command",
+            "dummy": True,
+            "ended_at": datetime.now().isoformat(timespec="seconds"),
+        }
+        idx = next(i for i, a in enumerate(stage_entry["actions"]) if a is compiled)
+        stage_entry["actions"][idx:idx + 1] = [start_marker, *received, end_marker]
+        delta = len(received) + 1  # 1 slot -> 2 markers + received actions
+        awaited_step = self._current_step
+        self._total_steps += delta
+        self._current_step += delta
+        if self._step_filter is not None:
+            self._step_filter = {i if i <= awaited_step else i + delta for i in self._step_filter}
+        self._write_compiled_to_path(COMPILED_PLAN_PATH)
+        self.logger.info(
+            f"await_command session recorded: {len(received)} live action(s) spliced into the "
+            f"compiled plan ({self._total_steps} total steps; {COMPILED_PLAN_PATH} updated)."
+        )
 
     # ------------------------------------------------------------------
     # Compiled output
@@ -300,6 +439,7 @@ class ExperimentRunner:
             metadata={
                 "name": self.metadata.get("name"),
                 "source_file": str(self.yaml_path),
+                "graph_layout": self.metadata.get("graph_layout"),
                 "transfer_order": self._transfer_order,
                 "random_seed": self._random_seed,
                 "total_steps": self._total_steps,

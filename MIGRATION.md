@@ -59,6 +59,36 @@ to `programs_dir`.
 - **medusa-tui**: no changes — it consumes `/control` and already calls its
   program listing "programs".
 
+## Live command loop (await_command) — added 2026-07-17
+
+The runner supports two new action types:
+
+- `await_command` — enters a polling loop on a command file
+  (`/tmp/medusa_live_commands.yaml` by default; override with `command_file`;
+  poll every `poll_interval` seconds, default 2.0). The file is deleted on
+  entry, then read as a **YAML list of raw actions**; entries appended to the
+  list are compiled and executed as they arrive. Appending
+  `- action: exit_await_command` ends the loop. Skipped in `--dry-run`.
+- `exit_await_command` — outside a loop (i.e. as a plan action) it is a
+  silent no-op.
+
+After a session ends, the received actions are spliced into the compiled
+plan (and `/tmp/medusa_compiled.yaml` is rewritten), bookended by
+`await_command`/`exit_await_command` markers carrying `dummy: true` and
+timestamps. Compiled output is now directly re-runnable: the runner accepts
+compiled-format files (top-level `stages:`, no `treatments:`), the compiled
+metadata includes `graph_layout`, and a `dummy: true` `await_command` never
+re-enters the loop — so an ELN-uploaded compiled plan replays a live session
+verbatim.
+
+Cross-repo follow-ups:
+
+- **medusa_yaml_editor**: add `await_command` (optional `poll_interval`,
+  `command_file`) and `exit_await_command` to `schema.yaml`.
+- **medusa-server**: optionally add a `/control` endpoint that appends
+  actions to `/tmp/medusa_live_commands.yaml` so the web UI / medusa-tui can
+  drive a live session; the file path is the contract.
+
 ## themachine-pycontrol / device drivers
 
 No changes. `Medusa(defaults_dir=...)` still receives a dotted module path

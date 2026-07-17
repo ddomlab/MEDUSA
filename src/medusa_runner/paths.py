@@ -29,6 +29,7 @@ COMPILED_PLAN_PATH = Path("/tmp/medusa_compiled.yaml")
 CURRENT_GRAPH_PATH = Path("/tmp/current_graph.json")
 INTERVENTION_REQUEST_PATH = Path("/tmp/medusa_intervention.json")
 INTERVENTION_ACK_PATH = Path("/tmp/medusa_intervention.ack")
+LIVE_COMMAND_PATH = Path("/tmp/medusa_live_commands.yaml")
 
 
 class Workdir:

@@ -90,11 +90,18 @@ class ExperimentCompiler:
 
     def _compile_stage_actions(self, stage: ExperimentStage) -> List[Dict]:
         """Resolve all raw YAML actions for one stage into compiled dicts. No hardware side effects."""
+        return self.compile_actions(stage.actions, stage.name)
+
+    def compile_actions(self, actions: List[Dict], stage_name: str) -> List[Dict]:
+        """
+        Resolve raw action dicts into compiled dicts. No hardware side effects.
+        Also used to compile actions received live during an await_command loop.
+        """
         compiled = []
-        for action in stage.actions:
+        for action in actions:
             action_type = action.get("action")
             if action_type == "execute_treatment":
-                compiled.extend(self._compile_execute_treatment(stage.name))
+                compiled.extend(self._compile_execute_treatment(stage_name))
             elif action_type == "heat_stir":
                 compiled.append({
                     "action": "heat_stir",
@@ -122,7 +129,8 @@ class ExperimentCompiler:
                     "method": action.get("method", "auto"),
                     "cycles": int(action.get("cycles", 3)),
                     "delay": float(action.get("delay", 5)),
-                    "vacuum_time": float(action["vacuum_time"]) if "vacuum_time" in action else None,
+                    # .get() so a compiled 'vacuum_time: null' replays without a float(None) crash
+                    "vacuum_time": float(action["vacuum_time"]) if action.get("vacuum_time") is not None else None,
                 }
                 if "pump_id" in action:
                     c["pump_id"] = action["pump_id"]
@@ -142,6 +150,22 @@ class ExperimentCompiler:
                 })
             elif action_type == "delay":
                 compiled.append({"action": "delay", "duration": str(action["duration"])})
+            elif action_type == "await_command":
+                # 'dummy: true' marks a replayed (already-executed) session marker —
+                # preserved so replaying a compiled plan never re-enters the loop.
+                c = {"action": "await_command"}
+                if action.get("dummy"):
+                    c["dummy"] = True
+                if "poll_interval" in action:
+                    c["poll_interval"] = float(action["poll_interval"])
+                if "command_file" in action:
+                    c["command_file"] = str(action["command_file"])
+                compiled.append(c)
+            elif action_type == "exit_await_command":
+                c = {"action": "exit_await_command"}
+                if action.get("dummy"):
+                    c["dummy"] = True
+                compiled.append(c)
             else:
                 self.logger.warning(f"Unknown action type: '{action_type}'. Skipping.")
         return compiled
@@ -162,6 +186,10 @@ def action_description(compiled: Dict) -> str:
         return f"exchange_atmosphere ({compiled['vessel']})"
     if action_type == "gas_connection":
         return f"gas_connection ({compiled['vessel']})"
+    if action_type == "await_command":
+        return "await_command (replayed session marker)" if compiled.get("dummy") else "await_command (live command loop)"
+    if action_type == "exit_await_command":
+        return "exit_await_command"
     return action_type
 
 
