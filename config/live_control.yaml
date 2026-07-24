@@ -1,0 +1,20 @@
+metadata:
+  name: Live Control
+  transfer_order: replicate
+  pump_id: Pump
+  draw_speed: 1
+  dispense_speed: 1
+  clean_count: 0
+  rinse_volume: 1
+  rinse_source: rinse_solvent
+  rinse_speed: 4
+  flush_speed: 4
+  flush_volume: 5
+  transfer_multiplier: 1
+  transfer_offset: 0
+experiment:
+  - stage: Await command
+    at: 0h
+    actions:
+      - action: await_command
+treatments: []
