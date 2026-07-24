@@ -59,6 +59,7 @@ class ExperimentRunner:
         step_ranges: Optional[List[str]] = None,
         random_seed: Optional[int] = None,
         workdir: Optional[Workdir] = None,
+        graph_override: Optional[str] = None,
     ):
         self.yaml_path = yaml_path
         self.dry_run = dry_run
@@ -79,6 +80,8 @@ class ExperimentRunner:
             self.cfg["experiment"] = self.cfg.pop("stages")
             self.cfg.setdefault("treatments", [])
         self.metadata = self.cfg.get("metadata", {})
+        if graph_override is not None:
+            self.metadata["graph_layout"] = graph_override
         log_file = self.metadata.get("log_file") or (
             re.sub(r"[^\w\-]", "_", self.metadata.get("name", "experiment"))
             + datetime.now().strftime("_%y-%m-%d-%H:%M")

@@ -97,6 +97,17 @@ Examples:
             "Defaults to $MEDUSA_WORKDIR, then the current directory."
         ),
     )
+    parser.add_argument(
+        "--graph-override",
+        type=str,
+        default=None,
+        metavar="GRAPH_LAYOUT",
+        help=(
+            "Override the graph layout metadata field in the compiled output. "
+            "This is useful for specifying a custom graph layout when the experiment "
+            "YAML does not include one."
+        ),
+    )
     args = parser.parse_args()
 
     workdir = Workdir(args.workdir)
