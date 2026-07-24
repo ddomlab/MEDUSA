@@ -140,6 +140,7 @@ Examples:
         step_ranges=args.steps,
         random_seed=args.seed,
         workdir=workdir,
+        graph_override=args.graph_override
     )
     runner.run()
 
