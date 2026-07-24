@@ -21,6 +21,7 @@ from .eln import ELNReporter
 from .executor import ActionExecutor
 from .models import TRANSFER_DEFAULTS, ExperimentStage, Treatment
 from .paths import (
+    AWAIT_STATE_PATH,
     COMPILED_PLAN_PATH,
     CURRENT_GRAPH_PATH,
     INTERVENTION_ACK_PATH,
@@ -142,9 +143,10 @@ class ExperimentRunner:
         if self.eln is not None:
             self.eln.upload_start(self.yaml_path, graph_path)
 
-        # Clear any stale intervention flag files from a previously stopped experiment
+        # Clear any stale flag files from a previously stopped experiment
         INTERVENTION_REQUEST_PATH.unlink(missing_ok=True)
         INTERVENTION_ACK_PATH.unlink(missing_ok=True)
+        AWAIT_STATE_PATH.unlink(missing_ok=True)
 
         # Pre-compile the full action plan and write it to a known location for the web monitor
         self._compile_all_stages()
@@ -355,6 +357,11 @@ class ExperimentRunner:
         # Stale commands from a previous session must not execute
         command_path.unlink(missing_ok=True)
         started_at = datetime.now().isoformat(timespec="seconds")
+        AWAIT_STATE_PATH.write_text(json.dumps({
+            "awaiting": True,
+            "since": started_at,
+            "command_file": str(command_path),
+        }))
         self.logger.info(
             f"{mode_tag}await_command: polling {command_path} every {poll_interval}s. "
             "Append actions as a YAML list; append '- action: exit_await_command' to finish."
@@ -362,41 +369,44 @@ class ExperimentRunner:
         received: List[Dict] = []
         consumed = 0
         exited = False
-        while not exited:
-            time.sleep(poll_interval)
-            entries = self._read_command_file(command_path)
-            if entries is None:
-                continue
-            if len(entries) < consumed:
-                self.logger.warning(
-                    f"Command file shrank ({len(entries)} entries < {consumed} consumed). "
-                    "Treating remaining entries as already executed."
-                )
-                consumed = len(entries)
-                continue
-            for raw in entries[consumed:]:
-                consumed += 1
-                if not isinstance(raw, dict) or "action" not in raw:
-                    self.logger.warning(f"Ignoring malformed command entry: {raw!r}")
+        try:
+            while not exited:
+                time.sleep(poll_interval)
+                entries = self._read_command_file(command_path)
+                if entries is None:
                     continue
-                if raw["action"] == "exit_await_command":
-                    self.logger.info("exit_await_command received — leaving command loop.")
-                    exited = True
-                    break
-                if raw["action"] == "await_command":
-                    self.logger.warning("Nested await_command received — ignoring.")
+                if len(entries) < consumed:
+                    self.logger.warning(
+                        f"Command file shrank ({len(entries)} entries < {consumed} consumed). "
+                        "Treating remaining entries as already executed."
+                    )
+                    consumed = len(entries)
                     continue
-                assert self._compiler is not None
-                for cmd in self._compiler.compile_actions([raw], stage.name):
-                    cmd["received_at"] = datetime.now().isoformat(timespec="seconds")
-                    self.logger.info(f"{mode_tag}Executing live command: {action_description(cmd)}")
-                    try:
-                        self.executor.execute(cmd)
-                    except Exception as e:
-                        msg = f"Live command '{cmd.get('action')}' in stage '{stage.name}' failed: {e}"
-                        self.logger.error(msg)
-                        slack_alert(f"🚨 MEDUSA ERROR: {msg}", self.logger)
-                    received.append(cmd)
+                for raw in entries[consumed:]:
+                    consumed += 1
+                    if not isinstance(raw, dict) or "action" not in raw:
+                        self.logger.warning(f"Ignoring malformed command entry: {raw!r}")
+                        continue
+                    if raw["action"] == "exit_await_command":
+                        self.logger.info("exit_await_command received — leaving command loop.")
+                        exited = True
+                        break
+                    if raw["action"] == "await_command":
+                        self.logger.warning("Nested await_command received — ignoring.")
+                        continue
+                    assert self._compiler is not None
+                    for cmd in self._compiler.compile_actions([raw], stage.name):
+                        cmd["received_at"] = datetime.now().isoformat(timespec="seconds")
+                        self.logger.info(f"{mode_tag}Executing live command: {action_description(cmd)}")
+                        try:
+                            self.executor.execute(cmd)
+                        except Exception as e:
+                            msg = f"Live command '{cmd.get('action')}' in stage '{stage.name}' failed: {e}"
+                            self.logger.error(msg)
+                            slack_alert(f"🚨 MEDUSA ERROR: {msg}", self.logger)
+                        received.append(cmd)
+        finally:
+            AWAIT_STATE_PATH.unlink(missing_ok=True)
         command_path.unlink(missing_ok=True)
         self._record_await_session(stage_entry, compiled, received, started_at)
 

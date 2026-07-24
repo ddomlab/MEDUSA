@@ -30,6 +30,10 @@ CURRENT_GRAPH_PATH = Path("/tmp/current_graph.json")
 INTERVENTION_REQUEST_PATH = Path("/tmp/medusa_intervention.json")
 INTERVENTION_ACK_PATH = Path("/tmp/medusa_intervention.ack")
 LIVE_COMMAND_PATH = Path("/tmp/medusa_live_commands.yaml")
+# Present only while the runner is actually inside the await_command poll
+# loop (written on entry, removed on exit) — distinguishes "process is
+# running" from "process is currently awaiting live commands".
+AWAIT_STATE_PATH = Path("/tmp/medusa_await_state.json")
 
 
 class Workdir:
