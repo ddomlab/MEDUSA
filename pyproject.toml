@@ -1,0 +1,51 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "medusa-runner"
+version = "1.0.0"
+description = "YAML-based instruction interpreter for the MEDUSA laboratory automation platform"
+readme = "README.md"
+license = { file = "LICENSE" }
+requires-python = ">=3.10"
+dependencies = [
+    "matterlab-balances",
+    "matterlab-hotplates",
+    "matterlab-pressure-gauges",
+    "matterlab-pumps",
+    "matterlab-relays",
+    "matterlab-serial-device",
+    "matterlab-valves",
+    "medusa-sdl",
+    "pyyaml",
+    "requests",
+]
+
+[project.scripts]
+medusa-run = "medusa_runner.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.uv.sources]
+matterlab-balances = { path = "../matterlab/balances", editable = true }
+matterlab-hotplates = { path = "../matterlab/hotplates", editable = true }
+matterlab-pressure-gauges = { path = "../matterlab/pressuregauge", editable = true }
+matterlab-pumps = { path = "../matterlab/pumps", editable = true }
+matterlab-relays = { path = "../matterlab/relays", editable = true }
+matterlab-serial-device = { path = "../matterlab/serial-device", editable = true }
+matterlab-valves = { path = "../matterlab/valves", editable = true }
+medusa-runner = { workspace = true, editable = true }
+medusa-sdl = { path = "../matterlab/themachine-pycontrol", editable = true }
+
+[tool.uv.workspace]
+members = [
+    ".",
+]
+
+[dependency-groups]
+dev = [
+    "medusa-runner",
+    "medusa-sdl",
+]

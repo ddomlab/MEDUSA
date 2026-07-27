@@ -1,1 +1,0 @@
-These files aren't used. I might delete them later. There's a bug in Medusa.py where it can't actually accept another defaults dir

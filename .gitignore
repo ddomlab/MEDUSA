@@ -1,9 +1,14 @@
 # Mac
 .DS_Store
 
-#Tasks
-tasks/
-tasks_yaml/
+# Working-directory data (machine-specific; edited via the web editors)
+logs/
+graphs/
+programs/
+
+# Secrets
+config/apikey.yaml
+config/slackbot.py
 
 # IDEs
 .idea
