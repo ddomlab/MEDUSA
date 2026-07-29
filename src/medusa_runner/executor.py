@@ -2,6 +2,7 @@
 Action execution: dispatches compiled action dicts to Medusa hardware calls,
 in live, simulation, or dry-run mode.
 """
+
 import json
 import logging
 import time
@@ -26,6 +27,7 @@ except ImportError:
 
 try:
     from medusa.sim import build_sim_environment
+
     MEDUSA_SIM_AVAILABLE = True
 except ImportError:
     build_sim_environment = None  # type: ignore
@@ -40,6 +42,7 @@ class ActionExecutor:
         dry_run: If True, no hardware commands are issued; actions are logged only.
         sim: If True, run against the Medusa simulation environment.
     """
+
     def __init__(self, logger: logging.Logger, dry_run: bool = False, sim: bool = False):
         self.logger = logger
         self.dry_run = dry_run
@@ -80,7 +83,9 @@ class ActionExecutor:
                 "medusa.sim is not available. Cannot run in simulation mode. "
                 "Ensure the Medusa package includes simulation support."
             )
-        self.logger.info(f"[SIM] Building simulation environment (profile=all_supported) for graph: {graph_path}")
+        self.logger.info(
+            f"[SIM] Building simulation environment (profile=all_supported) for graph: {graph_path}"
+        )
         self.sim_env = build_sim_environment(profile="all_supported")
         self.medusa = self.sim_env.build_medusa(str(graph_path), defaults_dir=DEFAULT_SETTINGS_MODULE)
         self.logger.info("[SIM] Medusa simulation environment initialised.")
@@ -103,7 +108,8 @@ class ActionExecutor:
             transfer_params = {k: compiled[k] for k in TRANSFER_DEFAULTS if k in compiled}
             label = (
                 f"[treatment={compiled['treatment']}, vial={compiled['destination']}]"
-                if "treatment" in compiled else "[one-off]"
+                if "treatment" in compiled
+                else "[one-off]"
             )
             self._execute_transfer(
                 source=compiled["source"],
@@ -192,10 +198,10 @@ class ActionExecutor:
         self.logger.info(f"MANUAL INTERVENTION REQUIRED: {message}")
         if self.dry_run:
             return
-        print(f"\n{'='*60}")
+        print(f"\n{'=' * 60}")
         print("  ⚠️  MANUAL INTERVENTION REQUIRED")
         print(f"  {message}")
-        print(f"{'='*60}")
+        print(f"{'=' * 60}")
         try:
             input("  Press Enter to continue...")
         except EOFError:
@@ -242,11 +248,13 @@ class ActionExecutor:
         flush_info = ""
 
         # Scale transfer volume for calibration if specified in metadata or treatment overrides
-        volume = volume * transfer_params.get("transfer_multiplier", 1.0) + transfer_params.get("transfer_offset", 0.0)
+        volume = volume * transfer_params.get("transfer_multiplier", 1.0) + transfer_params.get(
+            "transfer_offset", 0.0
+        )
 
-        if transfer_params['rinse']:
+        if transfer_params["rinse"]:
             rinse_info = f"rinse_volume={transfer_params['rinse_volume']} mL, rinse_speed={transfer_params['rinse_speed']} mL/min, "
-        if transfer_params['flush']:
+        if transfer_params["flush"]:
             flush_info = f"flush_volume={transfer_params['flush_volume']} mL, flush_speed={transfer_params['flush_speed']} mL/min"
         self.logger.info(
             f"{mode_tag}Transfer {label}: {volume} mL from '{source}' -> '{destination}' | "
@@ -258,10 +266,13 @@ class ActionExecutor:
         )
 
         # handle optional draw_dispense speed separation
-        if not isinstance(transfer_params['rinse_speed'], tuple):
-            transfer_params['rinse_speed'] = (transfer_params['rinse_speed'], transfer_params['rinse_speed'])
-        if not isinstance(transfer_params['flush_speed'], tuple):
-            transfer_params['flush_speed'] = (0.2, transfer_params['flush_speed']) # magic number -- reasonable default for draw speed of gas
+        if not isinstance(transfer_params["rinse_speed"], tuple):
+            transfer_params["rinse_speed"] = (transfer_params["rinse_speed"], transfer_params["rinse_speed"])
+        if not isinstance(transfer_params["flush_speed"], tuple):
+            transfer_params["flush_speed"] = (
+                0.2,
+                transfer_params["flush_speed"],
+            )  # magic number -- reasonable default for draw speed of gas
 
         # In dry-run mode only, skip all hardware calls. In sim mode, self.medusa is
         # a simulated instance — calls proceed normally and are intercepted by sim drivers.
@@ -281,13 +292,15 @@ class ActionExecutor:
             draw_speed=transfer_params["draw_speed"],
             dispense_speed=transfer_params["dispense_speed"],
             consider_dead_volume=transfer_params.get("consider_dead_volume", False),
-            flush=0,       # disable built-in flush; manual flush handled below
+            flush=0,  # disable built-in flush; manual flush handled below
             post_rinse=0,
             pre_rinse=0,
         )
-        self.logger.info(f"Consider Dead Volume: {transfer_params['consider_dead_volume']} for this transfer ")
-        for _ in range(transfer_params['clean_count']):
-            if transfer_params['rinse']:
+        self.logger.info(
+            f"Consider Dead Volume: {transfer_params['consider_dead_volume']} for this transfer "
+        )
+        for _ in range(transfer_params["clean_count"]):
+            if transfer_params["rinse"]:
                 self.medusa.transfer_volumetric(
                     pump_id=transfer_params["pump_id"],
                     source=transfer_params["rinse_source"],

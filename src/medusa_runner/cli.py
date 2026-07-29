@@ -6,6 +6,7 @@ Usage:
     medusa-run experiment.yaml --sim
     python3 -m medusa_runner experiment.yaml
 """
+
 import argparse
 import sys
 from pathlib import Path
@@ -48,7 +49,8 @@ Examples:
     )
 
     parser.add_argument(
-        "--yes", "-y",
+        "--yes",
+        "-y",
         action="store_true",
         default=False,
         help="Skip the confirmation prompt and start immediately (live mode only).",
@@ -64,10 +66,13 @@ Examples:
         ),
     )
     parser.add_argument(
-        "--eln-exp-id", "--eln",
+        "--eln-exp-id",
+        "--eln",
         type=int,
         default=None,
-        help=("Experiment ID to upload yaml and metadata to ELN. Requires ELN_API_KEY environment variable to be set.")
+        help=(
+            "Experiment ID to upload yaml and metadata to ELN. Requires ELN_API_KEY environment variable to be set."
+        ),
     )
     parser.add_argument(
         "--steps",
@@ -140,7 +145,7 @@ Examples:
         step_ranges=args.steps,
         random_seed=args.seed,
         workdir=workdir,
-        graph_override=args.graph_override
+        graph_override=args.graph_override,
     )
     runner.run()
 

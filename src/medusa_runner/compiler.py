@@ -3,6 +3,7 @@ Pre-compilation pass: resolve raw experiment YAML into flat action dicts.
 No hardware side effects — the compiled plan is what the executor runs and
 what gets published for the web monitor / medusa-tui.
 """
+
 import logging
 import random
 from datetime import datetime
@@ -26,6 +27,7 @@ class ExperimentCompiler:
         rng: RNG used for 'random' transfer order (seeded for reproducibility).
         logger: Logger instance.
     """
+
     def __init__(
         self,
         stages: List[ExperimentStage],
@@ -72,20 +74,24 @@ class ExperimentCompiler:
             pairs = [(t, i) for t in active for i in range(len(t.vials))]
             self.rng.shuffle(pairs)
         else:
-            self.logger.warning(f"Unknown transfer_order '{self.transfer_order}'. Falling back to 'replicate'.")
+            self.logger.warning(
+                f"Unknown transfer_order '{self.transfer_order}'. Falling back to 'replicate'."
+            )
             pairs = [(t, i) for i in range(max_replicates) for t in active if i < len(t.vials)]
         for treatment, idx in pairs:
             vial = treatment.vials[idx]
             params = treatment.stage_params(stage_name)
             transfer_params = {k: params[k] for k in TRANSFER_DEFAULTS}
-            compiled.append({
-                "action": "transfer",
-                "treatment": treatment.name,
-                "source": params["source"],
-                "destination": vial,
-                "volume_mL": params["volume"],
-                **transfer_params,
-            })
+            compiled.append(
+                {
+                    "action": "transfer",
+                    "treatment": treatment.name,
+                    "source": params["source"],
+                    "destination": vial,
+                    "volume_mL": params["volume"],
+                    **transfer_params,
+                }
+            )
         return compiled
 
     def _compile_stage_actions(self, stage: ExperimentStage) -> List[Dict]:
@@ -103,21 +109,25 @@ class ExperimentCompiler:
             if action_type == "execute_treatment":
                 compiled.extend(self._compile_execute_treatment(stage_name))
             elif action_type == "heat_stir":
-                compiled.append({
-                    "action": "heat_stir",
-                    "hotplate": action["hotplate"],
-                    "temp": int(action["temp"]),
-                    "rpm": int(action["rpm"]),
-                })
+                compiled.append(
+                    {
+                        "action": "heat_stir",
+                        "hotplate": action["hotplate"],
+                        "temp": int(action["temp"]),
+                        "rpm": int(action["rpm"]),
+                    }
+                )
             elif action_type == "transfer":
                 transfer_params = {k: action.get(k, self.global_defaults[k]) for k in TRANSFER_DEFAULTS}
-                compiled.append({
-                    "action": "transfer",
-                    "source": action["source"],
-                    "destination": action["destination"],
-                    "volume_mL": float(action["volume_mL"]),
-                    **transfer_params,
-                })
+                compiled.append(
+                    {
+                        "action": "transfer",
+                        "source": action["source"],
+                        "destination": action["destination"],
+                        "volume_mL": float(action["volume_mL"]),
+                        **transfer_params,
+                    }
+                )
             elif action_type == "slack_alert":
                 compiled.append({"action": "slack_alert", "message": action["message"]})
             elif action_type == "manual_intervention":
@@ -130,7 +140,9 @@ class ExperimentCompiler:
                     "cycles": int(action.get("cycles", 3)),
                     "delay": float(action.get("delay", 5)),
                     # .get() so a compiled 'vacuum_time: null' replays without a float(None) crash
-                    "vacuum_time": float(action["vacuum_time"]) if action.get("vacuum_time") is not None else None,
+                    "vacuum_time": float(action["vacuum_time"])
+                    if action.get("vacuum_time") is not None
+                    else None,
                 }
                 if "pump_id" in action:
                     c["pump_id"] = action["pump_id"]
@@ -142,12 +154,14 @@ class ExperimentCompiler:
                     c["flush_time"] = float(action["flush_time"])
                 compiled.append(c)
             elif action_type == "gas_connection":
-                compiled.append({
-                    "action": "gas_connection",
-                    "vessel": action["vessel"],
-                    "refill": bool(action.get("refill", False)),
-                    "vacuum": bool(action.get("vacuum", False)),
-                })
+                compiled.append(
+                    {
+                        "action": "gas_connection",
+                        "vessel": action["vessel"],
+                        "refill": bool(action.get("refill", False)),
+                        "vacuum": bool(action.get("vacuum", False)),
+                    }
+                )
             elif action_type == "delay":
                 compiled.append({"action": "delay", "duration": str(action["duration"])})
             elif action_type == "await_command":
@@ -187,7 +201,11 @@ def action_description(compiled: Dict) -> str:
     if action_type == "gas_connection":
         return f"gas_connection ({compiled['vessel']})"
     if action_type == "await_command":
-        return "await_command (replayed session marker)" if compiled.get("dummy") else "await_command (live command loop)"
+        return (
+            "await_command (replayed session marker)"
+            if compiled.get("dummy")
+            else "await_command (live command loop)"
+        )
     if action_type == "exit_await_command":
         return "exit_await_command"
     return action_type

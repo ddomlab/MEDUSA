@@ -12,6 +12,7 @@ location) with this layout:
 The working directory is resolved from, in order: an explicit --workdir
 argument, the MEDUSA_WORKDIR environment variable, the current directory.
 """
+
 import os
 import sys
 from pathlib import Path

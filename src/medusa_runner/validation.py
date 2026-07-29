@@ -1,4 +1,5 @@
 """YAML loading and lightweight structural validation of experiment files."""
+
 from pathlib import Path
 from typing import Dict, List
 
@@ -74,7 +75,9 @@ def validate_yaml(cfg: Dict) -> List[str]:
             )
         for ts in treatment.get("stages", []):
             if "stage" not in ts:
-                errors.append(f"A stage entry in treatment '{treatment.get('name', '?')}' is missing 'stage'.")
+                errors.append(
+                    f"A stage entry in treatment '{treatment.get('name', '?')}' is missing 'stage'."
+                )
             elif ts["stage"] not in stage_names:
                 errors.append(
                     f"Treatment '{treatment.get('name', '?')}' references unknown stage '{ts['stage']}'."

@@ -11,6 +11,7 @@ Regenerate the snapshot after an intentional change with:
 
     uv run python tests/regenerate_golden.py
 """
+
 import random
 
 import pytest
@@ -149,8 +150,8 @@ def test_execute_treatment_carries_the_inherited_parameters(treatments, quiet_lo
     assert b1["treatment"] == "B"
     assert b1["source"] == "reagent"
     assert b1["volume_mL"] == 2.0
-    assert b1["draw_speed"] == 0.5      # treatment-level override
-    assert b1["clean_count"] == 9       # stage-level override
+    assert b1["draw_speed"] == 0.5  # treatment-level override
+    assert b1["clean_count"] == 9  # stage-level override
     assert set(TRANSFER_DEFAULTS).issubset(b1)
 
 
@@ -251,9 +252,7 @@ def test_await_command_variants(quiet_logger):
 
 
 def test_exit_await_command_preserves_dummy_marker(quiet_logger):
-    assert compile_one(quiet_logger, {"action": "exit_await_command"}) == [
-        {"action": "exit_await_command"}
-    ]
+    assert compile_one(quiet_logger, {"action": "exit_await_command"}) == [{"action": "exit_await_command"}]
     assert compile_one(quiet_logger, {"action": "exit_await_command", "dummy": True}) == [
         {"action": "exit_await_command", "dummy": True}
     ]

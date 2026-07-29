@@ -51,6 +51,11 @@ dev = [
     "pytest>=8",
 ]
 
+[tool.ruff]
+line-length = 110
+# Dead one-off run scripts kept for reference; some are not valid under requires-python.
+extend-exclude = ["scripts/legacy"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 addopts = "-q"

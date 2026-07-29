@@ -3,6 +3,7 @@ Tests for medusa_runner.models — the transfer-parameter inheritance chain
 (global defaults -> treatment-level overrides -> stage-entry overrides) and
 vial-list resolution.
 """
+
 import pytest
 
 from medusa_runner.models import TRANSFER_DEFAULTS, ExperimentStage, Treatment
@@ -103,10 +104,10 @@ def make_treatment():
 def test_full_inheritance_chain():
     """s2 overrides the treatment, which overrode the global, which came from TRANSFER_DEFAULTS."""
     params = make_treatment().stage_params("s2")
-    assert params["draw_speed"] == 0.1                                    # stage entry
-    assert params["rinse"] is True                                        # treatment
-    assert params["dispense_speed"] == 0.2                                # metadata global
-    assert params["rinse_speed"] == TRANSFER_DEFAULTS["rinse_speed"]      # package default
+    assert params["draw_speed"] == 0.1  # stage entry
+    assert params["rinse"] is True  # treatment
+    assert params["dispense_speed"] == 0.2  # metadata global
+    assert params["rinse_speed"] == TRANSFER_DEFAULTS["rinse_speed"]  # package default
 
 
 def test_stage_without_overrides_falls_back_to_treatment_params():

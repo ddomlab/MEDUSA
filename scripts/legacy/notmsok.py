@@ -10,9 +10,10 @@ import logging
 import time
 from pathlib import Path
 from datetime import datetime, timedelta
-from typing import Dict, List, Optional
+from typing import Dict, List
 from themachine_pycontrol import Medusa
 import config.slackbot as slackbot
+
 # =============================================================================
 # CONFIGURATION - Edit these values as needed
 # =============================================================================
@@ -37,9 +38,9 @@ STIRRING = {
 
 # Transfer settings
 TRANSFER = {
-    "draw_speed": 1,      # mL/min
+    "draw_speed": 1,  # mL/min
     "dispense_speed": 1,  # mL/min
-    "flush_count": 3,     # Number of gas flushes after transfer
+    "flush_count": 3,  # Number of gas flushes after transfer
     "prime_volume": 0.5,  # mL to prime lines
 }
 
@@ -77,17 +78,17 @@ REACTION_CONDITIONS = {
     #     ],
     # },
     "90/5/5": {
-        "vials": [f"9055Vial{n+1}" for n in range(NUM_REPLICATES)],
+        "vials": [f"9055Vial{n + 1}" for n in range(NUM_REPLICATES)],
         "schedule": [
-            (0, 2.7),    # Initial: 2.7 mL Stock B
+            (0, 2.7),  # Initial: 2.7 mL Stock B
             (24, 0.15),  # After 24h: 0.15 mL Stock B
             (48, 0.15),  # After 48h: 0.15 mL Stock B
         ],
     },
     "99/1": {
-        "vials": [f"99Vial{n+1}" for n in range(NUM_REPLICATES)],
+        "vials": [f"99Vial{n + 1}" for n in range(NUM_REPLICATES)],
         "schedule": [
-            (0, 2.97),   # Initial: 2.97 mL Stock B
+            (0, 2.97),  # Initial: 2.97 mL Stock B
             (24, 0.03),  # After 24h: 0.03 mL Stock B
         ],
     },
@@ -111,6 +112,7 @@ def notify(message: str) -> None:
 # =============================================================================
 # HELPER FUNCTIONS
 # =============================================================================
+
 
 def prime_line(medusa: Medusa, source: str) -> None:
     """Prime the transfer line from a source to waste."""
@@ -147,14 +149,14 @@ def transfer_to_vial(medusa: Medusa, source: str, vial: str, volume: float) -> N
     )
     for i in range(TRANSFER["flush_count"]):
         medusa.transfer_volumetric(
-        pump_id="Pump",
-        transfer_type="gas",
-        source="Gas Reservoir Vessel",
-        destination=vial,
-        volume=2.5,
-        draw_speed=4,
-        dispense_speed=4
-    )
+            pump_id="Pump",
+            transfer_type="gas",
+            source="Gas Reservoir Vessel",
+            destination=vial,
+            volume=2.5,
+            draw_speed=4,
+            dispense_speed=4,
+        )
 
 
 def set_heating(medusa: Medusa, vials: List[str], temperature: float, rpm: float = 0) -> None:
@@ -174,7 +176,7 @@ def wait_until(target_time: datetime) -> None:
     now = datetime.now()
     if target_time > now:
         wait_seconds = (target_time - now).total_seconds()
-        notify(f"Waiting until {target_time.strftime('%Y-%m-%d %H:%M:%S')} ({wait_seconds/3600:.1f} hours)")
+        notify(f"Waiting until {target_time.strftime('%Y-%m-%d %H:%M:%S')} ({wait_seconds / 3600:.1f} hours)")
         if DRY_RUN:
             notify("  [DRY RUN] Skipping wait")
             return
@@ -197,12 +199,14 @@ def build_schedule() -> List[Dict]:
     schedule = []
     for condition_name, config in REACTION_CONDITIONS.items():
         for delay_hours, volume in config["schedule"]:
-            schedule.append({
-                "delay_hours": delay_hours,
-                "condition": condition_name,
-                "vials": config["vials"],
-                "volume": volume,
-            })
+            schedule.append(
+                {
+                    "delay_hours": delay_hours,
+                    "condition": condition_name,
+                    "vials": config["vials"],
+                    "volume": volume,
+                }
+            )
     # Sort by delay time
     schedule.sort(key=lambda x: x["delay_hours"])
     return schedule
@@ -212,16 +216,17 @@ def build_schedule() -> List[Dict]:
 # MAIN EXECUTION
 # =============================================================================
 
+
 def run_experiment(medusa: Medusa) -> None:
     """Execute the full experiment protocol."""
-    
+
     experiment_start = datetime.now()
     div: str = "=" * 60
     notify(div + "\nEXPERIMENT STARTED\n" + div)
-    
+
     # Build the transfer schedule
     schedule = build_schedule()
-    
+
     # Group transfers by delay time
     delays_seen = set()
     grouped_schedule = {}
@@ -230,56 +235,56 @@ def run_experiment(medusa: Medusa) -> None:
         if delay not in grouped_schedule:
             grouped_schedule[delay] = []
         grouped_schedule[delay].append(item)
-    
+
     # Prime the Stock B line before first transfer
     notify("Priming Stock B line...")
     prime_line(medusa, STOCKS["B"])
-    
+
     # Execute transfers at each time point
     for delay_hours in sorted(grouped_schedule.keys()):
         transfers = grouped_schedule[delay_hours]
         target_time = experiment_start + timedelta(hours=delay_hours)
-        
+
         # Wait if needed (skip for t=0)
         if delay_hours > 0:
             wait_until(target_time)
             # Re-prime the line after waiting
             prime_line(medusa, STOCKS["B"])
-        
+
         notify(f"--- Executing transfers at t={delay_hours}h ---")
-        
+
         for transfer in transfers:
             condition = transfer["condition"]
             volume = transfer["volume"]
-            
+
             for vial in transfer["vials"]:
                 transfer_to_vial(medusa, STOCKS["B"], vial, volume)
-            
+
             notify(f"Completed {condition} transfers ({volume} mL to each of {len(transfer['vials'])} vials)")
-        
+
         # After initial transfers (t=0), set heating
         if delay_hours == 0:
             notify("=" * 40)
             notify("REMINDER: Manually add 0.6 mL Stock A to each vial now!")
             notify("=" * 40)
-            
+
             # Give time for manual addition
             input("Press Enter after manual Stock A addition is complete...")
-            
+
             # Start heating all vials
             all_vials = get_all_vials()
             notify(f"Starting heating to {TEMPERATURES['reaction']}°C")
             set_heating(medusa, all_vials, TEMPERATURES["reaction"], STIRRING["rpm"])
-    
+
     # Wait for 72 hours total from start
     cooling_time = experiment_start + timedelta(hours=72)
     wait_until(cooling_time)
-    
+
     # Cool down
     notify("72 hours elapsed - cooling to room temperature")
     all_vials = get_all_vials()
     set_heating(medusa, all_vials, TEMPERATURES["room"], 0)
-    
+
     notify("=" * 60)
     notify("EXPERIMENT COMPLETED")
     notify("=" * 60)
@@ -290,14 +295,14 @@ def print_experiment_summary() -> None:
     print("\n" + "=" * 60)
     print("EXPERIMENT SUMMARY")
     print("=" * 60)
-    
-    print(f"\nTemperatures:")
+
+    print("\nTemperatures:")
     print(f"  Reaction: {TEMPERATURES['reaction']}°C")
     print(f"  Cooling:  {TEMPERATURES['room']}°C")
-    
-    print(f"\nStock A: 0.6 mL (MANUAL) to each vial")
-    print(f"Stock B: Automated transfers as follows:\n")
-    
+
+    print("\nStock A: 0.6 mL (MANUAL) to each vial")
+    print("Stock B: Automated transfers as follows:\n")
+
     for condition_name, config in REACTION_CONDITIONS.items():
         print(f"  {condition_name}:")
         print(f"    Vials: {', '.join(config['vials'])}")
@@ -305,7 +310,7 @@ def print_experiment_summary() -> None:
             time_str = "Initial" if delay == 0 else f"After {delay}h"
             print(f"    {time_str}: {volume} mL Stock B")
         print()
-    
+
     print("Timeline:")
     print("  t=0h:  Initial Stock B transfers + manual Stock A + heat to 80°C")
     print("  t=24h: Second Stock B additions (50/50, 90/10, 90/5/5, 99/1)")
@@ -323,46 +328,47 @@ if __name__ == "__main__":
     logger = logging.getLogger("medusa_reaction")
     logger.setLevel(logging.DEBUG)
     handler = logging.StreamHandler()
-    handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
+    handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
     logger.addHandler(handler)
-    
+
     # Add file logging with timestamp
     log_filename = f"experiment_{datetime.now().strftime('%Y%m%d_%H%M%S')}.log"
     file_handler = logging.FileHandler(log_filename)
-    file_handler.setFormatter(logging.Formatter('%(asctime)s - %(levelname)s - %(message)s'))
+    file_handler.setFormatter(logging.Formatter("%(asctime)s - %(levelname)s - %(message)s"))
     logger.addHandler(file_handler)
-    
+
     # Print experiment summary
     print_experiment_summary()
-    
+
     # Check for dry-run flag from command line
     import sys
+
     if "--dry-run" in sys.argv:
         DRY_RUN = True
         print("\n*** DRY RUN MODE - No actual transfers will occur ***\n")
-    
+
     # Confirm before starting
     if DRY_RUN:
         response = input("Run dry-run simulation? (yes/no): ")
     else:
         response = input("Start experiment? (yes/no): ")
-    
+
     if response.lower() != "yes":
         print("Experiment cancelled.")
         exit(0)
-    
+
     # Initialize Medusa (skip in dry-run mode)
     medusa = None
     if not DRY_RUN:
         try:
-            medusa=Medusa(CONFIG_PATH,logger=logger)
+            medusa = Medusa(CONFIG_PATH, logger=logger)
             notify("Medusa initialized successfully")
         except Exception as e:
             logger.error(f"Failed to initialize Medusa: {e}")
             exit(1)
     else:
         notify("[DRY RUN] Skipping Medusa initialization")
-    
+
     # Run the experiment
     try:
         run_experiment(medusa)

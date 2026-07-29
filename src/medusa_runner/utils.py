@@ -1,4 +1,5 @@
 """Shared helpers: duration/step-range parsing, logging, Slack alerts."""
+
 import importlib
 import logging
 import re
@@ -44,7 +45,7 @@ def parse_duration(s: str) -> float:
         ValueError: If the string cannot be parsed.
     """
     s = str(s).strip()
-    pattern = r'^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?$'
+    pattern = r"^(?:(\d+(?:\.\d+)?)h)?(?:(\d+(?:\.\d+)?)m)?(?:(\d+(?:\.\d+)?)s)?$"
     m = re.match(pattern, s)
     if not m or not any(m.groups()):
         raise ValueError(f"Cannot parse duration: '{s}'. Expected format like '1h', '30m', '1h30m45s'.")

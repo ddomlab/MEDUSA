@@ -2,6 +2,7 @@
 Tests for medusa_runner.validation — one case per error branch of validate_yaml,
 plus the KeyError crash on a stage entry that is missing its 'stage' key.
 """
+
 import pytest
 
 from medusa_runner.validation import load_yaml, validate_yaml
@@ -193,8 +194,8 @@ def test_stage_entry_missing_stage_key_crashes_today():
     raises=KeyError,
     strict=True,
     reason="Known bug: stage_names comprehension crashes before the missing-'stage' check. "
-           "Fix by building stage_names defensively, then delete this marker and "
-           "test_stage_entry_missing_stage_key_crashes_today.",
+    "Fix by building stage_names defensively, then delete this marker and "
+    "test_stage_entry_missing_stage_key_crashes_today.",
 )
 def test_stage_entry_missing_stage_key_should_be_a_validation_error():
     cfg = minimal_cfg()

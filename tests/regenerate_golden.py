@@ -7,6 +7,7 @@ Run this only after an *intended* change to compilation, and review the diff:
     uv run python tests/regenerate_golden.py
     git diff tests/golden/
 """
+
 import logging
 import sys
 from pathlib import Path

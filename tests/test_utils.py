@@ -1,4 +1,5 @@
 """Tests for medusa_runner.utils: duration and step-range parsing."""
+
 import pytest
 
 from medusa_runner.utils import (
@@ -36,18 +37,18 @@ def test_parse_duration_valid(text, expected):
 @pytest.mark.parametrize(
     "text",
     [
-        "",            # empty: regex matches but no groups captured
+        "",  # empty: regex matches but no groups captured
         "   ",
-        "5",           # bare number: no unit suffix
+        "5",  # bare number: no unit suffix
         "abc",
-        "1d",          # days are not supported
-        "1m30h",       # units must be ordered h -> m -> s
+        "1d",  # days are not supported
+        "1m30h",  # units must be ordered h -> m -> s
         "45s30m",
         "1h30x",
-        "-30m",        # negative durations are not supported
-        ".5h",         # a leading digit is required
-        "1 h 30 m",    # internal whitespace is not allowed
-        None,          # coerced to "None"
+        "-30m",  # negative durations are not supported
+        ".5h",  # a leading digit is required
+        "1 h 30 m",  # internal whitespace is not allowed
+        None,  # coerced to "None"
     ],
 )
 def test_parse_duration_invalid(text):

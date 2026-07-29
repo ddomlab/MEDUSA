@@ -2,6 +2,7 @@
 Experiment orchestration: loads and validates the experiment YAML, compiles
 the action plan, schedules stages, and drives the executor and ELN reporter.
 """
+
 import json
 import logging
 import random
@@ -48,6 +49,7 @@ class ExperimentRunner:
         random_seed: Seed for reproducible 'random' transfer ordering.
         workdir: Working directory holding logs/, config/, graphs/, programs/.
     """
+
     def __init__(
         self,
         yaml_path: Path,
@@ -107,8 +109,7 @@ class ExperimentRunner:
             if k in self.metadata:
                 self._global_defaults[k] = self.metadata[k]
         self.treatments: List[Treatment] = [
-            Treatment(t, self._global_defaults)
-            for t in self.cfg.get("treatments", [])
+            Treatment(t, self._global_defaults) for t in self.cfg.get("treatments", [])
         ]
         self._transfer_order: str = self.metadata.get("transfer_order", "replicate")
         self.executor = ActionExecutor(logger=self.logger, dry_run=dry_run, sim=sim)
@@ -161,8 +162,7 @@ class ExperimentRunner:
             active_count = sum(1 for i in range(1, self._total_steps + 1) if i in self._step_filter)
             skipped_count = self._total_steps - active_count
             self.logger.info(
-                f"Step filter active: {active_count} steps will execute, "
-                f"{skipped_count} will be skipped"
+                f"Step filter active: {active_count} steps will execute, {skipped_count} will be skipped"
             )
 
         # Copy the graph layout file so the web monitor always has the current graph
@@ -201,16 +201,16 @@ class ExperimentRunner:
 
     def _confirm_start(self) -> None:
         """Prompt the user to confirm experiment metadata before live execution."""
-        print("\n" + "="*60)
+        print("\n" + "=" * 60)
         print("  MEDUSA EXPERIMENT — LIVE MODE")
-        print("="*60)
+        print("=" * 60)
         print(f"  Name        : {self.metadata.get('name', 'N/A')}")
         print(f"  Graph layout: {self.metadata.get('graph_layout', 'N/A')}")
         print(f"  Log file    : {self.metadata.get('log_file', 'N/A')}")
         print(f"  Stages      : {len(self.stages)}")
         print(f"  Treatments  : {len(self.treatments)}")
         print(f"  Transfer order: {self._transfer_order}")
-        print("="*60)
+        print("=" * 60)
         if self.yes:
             print("  --yes flag set, skipping confirmation.")
             return
@@ -291,13 +291,9 @@ class ExperimentRunner:
             self._current_step += 1
             desc = action_description(compiled)
             if self._step_filter is not None and self._current_step not in self._step_filter:
-                self.logger.info(
-                    f"{mode_tag}Skipping {desc}, Step {self._current_step}/{self._total_steps}"
-                )
+                self.logger.info(f"{mode_tag}Skipping {desc}, Step {self._current_step}/{self._total_steps}")
                 continue
-            self.logger.info(
-                f"{mode_tag}Executing {desc}, Step {self._current_step}/{self._total_steps}"
-            )
+            self.logger.info(f"{mode_tag}Executing {desc}, Step {self._current_step}/{self._total_steps}")
             if compiled.get("action") in ("await_command", "exit_await_command"):
                 self._handle_await_action(stage, stage_entry, compiled)
                 continue
@@ -357,11 +353,15 @@ class ExperimentRunner:
         # Stale commands from a previous session must not execute
         command_path.unlink(missing_ok=True)
         started_at = datetime.now().isoformat(timespec="seconds")
-        AWAIT_STATE_PATH.write_text(json.dumps({
-            "awaiting": True,
-            "since": started_at,
-            "command_file": str(command_path),
-        }))
+        AWAIT_STATE_PATH.write_text(
+            json.dumps(
+                {
+                    "awaiting": True,
+                    "since": started_at,
+                    "command_file": str(command_path),
+                }
+            )
+        )
         self.logger.info(
             f"{mode_tag}await_command: polling {command_path} every {poll_interval}s. "
             "Append actions as a YAML list; append '- action: exit_await_command' to finish."
@@ -429,7 +429,7 @@ class ExperimentRunner:
             "ended_at": datetime.now().isoformat(timespec="seconds"),
         }
         idx = next(i for i, a in enumerate(stage_entry["actions"]) if a is compiled)
-        stage_entry["actions"][idx:idx + 1] = [start_marker, *received, end_marker]
+        stage_entry["actions"][idx : idx + 1] = [start_marker, *received, end_marker]
         delta = len(received) + 1  # 1 slot -> 2 markers + received actions
         awaited_step = self._current_step
         self._total_steps += delta

@@ -2,6 +2,7 @@
 ELN (elabFTW) integration: file uploads, repo version capture, and
 pressure/temperature/humidity (pth) reporting for an experiment record.
 """
+
 import json
 import logging
 import os
@@ -30,6 +31,7 @@ class ELNReporter:
         workdir: Working directory (used to locate config/apikey.yaml).
         logger: Logger instance.
     """
+
     def __init__(self, eln_exp_id: int, workdir: Workdir, logger: logging.Logger):
         self.eln_exp_id = eln_exp_id
         self.workdir = workdir
@@ -47,7 +49,9 @@ class ELNReporter:
                 self.logger.warning(f"Could not read {apikey_path}: {e}")
         return os.getenv("ELN_API_KEY") or None
 
-    def _eln_upload_file(self, local_path: Path, upload_name: str, headers: Dict, mime_type: str = "text/plain") -> None:
+    def _eln_upload_file(
+        self, local_path: Path, upload_name: str, headers: Dict, mime_type: str = "text/plain"
+    ) -> None:
         """POST a single file to the ELN uploads endpoint, named upload_name."""
         url = f"{ELN_EXPERIMENTS_URL}/{self.eln_exp_id}/uploads"
         try:
@@ -81,9 +85,13 @@ class ELNReporter:
             try:
                 result = subprocess.run(
                     ["/usr/bin/git", "-C", path, "rev-parse", "HEAD"],
-                    capture_output=True, text=True, timeout=10,
+                    capture_output=True,
+                    text=True,
+                    timeout=10,
                 )
-                versions[name] = result.stdout.strip() if result.returncode == 0 else f"ERROR: {result.stderr.strip()}"
+                versions[name] = (
+                    result.stdout.strip() if result.returncode == 0 else f"ERROR: {result.stderr.strip()}"
+                )
             except Exception as e:
                 versions[name] = f"ERROR: {e}"
 
@@ -197,14 +205,54 @@ class ELNReporter:
 
         query = urlencode({"start": start.isoformat(), "end": end.isoformat()})
         extra_fields = {
-            "Start Time": {"type": "datetime-local", "value": start.strftime("%Y-%m-%dT%H:%M"), "position": 1},
+            "Start Time": {
+                "type": "datetime-local",
+                "value": start.strftime("%Y-%m-%dT%H:%M"),
+                "position": 1,
+            },
             "End Time": {"type": "datetime-local", "value": end.strftime("%Y-%m-%dT%H:%M"), "position": 2},
-            "Average Pressure": {"type": "number", "unit": "Pa", "units": ["Pa"], "value": fmt(stats["pressure"]["mean"]), "position": 3},
-            "Pressure Std Dev": {"type": "number", "unit": "Pa", "units": ["Pa"], "value": fmt(stats["pressure"]["stdev"]), "position": 4},
-            "Average Temperature": {"type": "number", "unit": "°C", "units": ["°C"], "value": fmt(stats["temperature"]["mean"]), "position": 5},
-            "Temperature Std Dev": {"type": "number", "unit": "°C", "units": ["°C"], "value": fmt(stats["temperature"]["stdev"]), "position": 6},
-            "Average Humidity": {"type": "number", "unit": "%", "units": ["%"], "value": fmt(stats["humidity"]["mean"]), "position": 7},
-            "Humidity Std Dev": {"type": "number", "unit": "%", "units": ["%"], "value": fmt(stats["humidity"]["stdev"]), "position": 8},
+            "Average Pressure": {
+                "type": "number",
+                "unit": "Pa",
+                "units": ["Pa"],
+                "value": fmt(stats["pressure"]["mean"]),
+                "position": 3,
+            },
+            "Pressure Std Dev": {
+                "type": "number",
+                "unit": "Pa",
+                "units": ["Pa"],
+                "value": fmt(stats["pressure"]["stdev"]),
+                "position": 4,
+            },
+            "Average Temperature": {
+                "type": "number",
+                "unit": "°C",
+                "units": ["°C"],
+                "value": fmt(stats["temperature"]["mean"]),
+                "position": 5,
+            },
+            "Temperature Std Dev": {
+                "type": "number",
+                "unit": "°C",
+                "units": ["°C"],
+                "value": fmt(stats["temperature"]["stdev"]),
+                "position": 6,
+            },
+            "Average Humidity": {
+                "type": "number",
+                "unit": "%",
+                "units": ["%"],
+                "value": fmt(stats["humidity"]["mean"]),
+                "position": 7,
+            },
+            "Humidity Std Dev": {
+                "type": "number",
+                "unit": "%",
+                "units": ["%"],
+                "value": fmt(stats["humidity"]["stdev"]),
+                "position": 8,
+            },
             "PTH Dashboard View": {"type": "url", "value": f"{PTH_DASHBOARD_URL}?{query}", "position": 9},
         }
         self._eln_patch_extra_fields(extra_fields, headers)
