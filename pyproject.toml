@@ -49,6 +49,7 @@ dev = [
     "medusa-runner",
     "medusa-sdl",
     "pytest>=8",
+    "ty>=0.0.65",
 ]
 
 [tool.ruff]

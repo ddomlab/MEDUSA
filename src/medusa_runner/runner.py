@@ -176,9 +176,11 @@ class ExperimentRunner:
         t0 = time.time()
         self.logger.info(f"{mode_tag}Experiment start time: {datetime.now().isoformat()}")
 
-        for stage in self.stages:
+        # _compiled_stages is built in self.stages order, so pair them positionally
+        # rather than by name — names are validated unique, but the index is exact.
+        for stage, stage_entry in zip(self.stages, self._compiled_stages):
             self._wait_for_stage(stage, t0)
-            self._run_stage(stage)
+            self._run_stage(stage, stage_entry)
 
         self.logger.info(f"{mode_tag}All stages complete.")
 
@@ -280,11 +282,14 @@ class ExperimentRunner:
         self._compiled_stages = self._compiler.compile()
         self._total_steps = sum(len(s["actions"]) for s in self._compiled_stages)
 
-    def _run_stage(self, stage: ExperimentStage) -> None:
-        """Execute pre-compiled actions for one stage, logging step progress."""
+    def _run_stage(self, stage: ExperimentStage, stage_entry: Dict) -> None:
+        """Execute pre-compiled actions for one stage, logging step progress.
+
+        stage_entry is the compiled plan entry for this stage, passed in by
+        position so duplicate stage names cannot alias the wrong entry.
+        """
         mode_tag = self.executor.mode_tag
         self.logger.info(f"{mode_tag}--- BEGIN stage '{stage.name}' ---")
-        stage_entry = next(s for s in self._compiled_stages if s["stage"] == stage.name)
         # Iterate a copy: a completed await_command session splices its received
         # actions into stage_entry["actions"] in place.
         for compiled in list(stage_entry["actions"]):

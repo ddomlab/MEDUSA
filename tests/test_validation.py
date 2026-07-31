@@ -176,40 +176,76 @@ def test_multiple_errors_are_all_reported():
 
 
 # ---------------------------------------------------------------------------
-# Known crash: a stage entry with no 'stage' key
+# Malformed structure is reported, never raised
 # ---------------------------------------------------------------------------
-def test_stage_entry_missing_stage_key_crashes_today():
-    """
-    Pins current behaviour: validate_yaml builds `stage_names` with s["stage"]
-    *before* the per-stage "missing the 'stage' key" check runs, so a stage entry
-    without a 'stage' key raises KeyError instead of returning an error list.
-    """
-    cfg = minimal_cfg()
-    del cfg["experiment"][0]["stage"]
-    with pytest.raises(KeyError, match="stage"):
-        validate_yaml(cfg)
-
-
-@pytest.mark.xfail(
-    raises=KeyError,
-    strict=True,
-    reason="Known bug: stage_names comprehension crashes before the missing-'stage' check. "
-    "Fix by building stage_names defensively, then delete this marker and "
-    "test_stage_entry_missing_stage_key_crashes_today.",
-)
-def test_stage_entry_missing_stage_key_should_be_a_validation_error():
+def test_stage_entry_missing_stage_key_is_a_validation_error():
     cfg = minimal_cfg()
     del cfg["experiment"][0]["stage"]
     errors = validate_yaml(cfg)
     assert error_matching(errors, "A stage entry is missing the 'stage' key")
 
 
-@pytest.mark.xfail(
-    raises=TypeError,
-    strict=True,
-    reason="Known bug: an empty 'experiment:' block parses to None and is iterated directly.",
-)
-def test_empty_experiment_block_should_be_a_validation_error():
+def test_empty_experiment_block_is_a_validation_error():
     cfg = minimal_cfg()
     cfg["experiment"] = None
-    assert validate_yaml(cfg) != []
+    assert error_matching(validate_yaml(cfg), "must be a list of entries")
+
+
+def test_non_mapping_top_level_is_a_validation_error():
+    assert error_matching(validate_yaml(["a", "b"]), "must parse to a mapping")
+
+
+@pytest.mark.parametrize("key", ["experiment", "treatments"])
+@pytest.mark.parametrize("value", [None, 7, "text", {"a": 1}])
+def test_non_list_experiment_or_treatments_is_a_validation_error(key, value):
+    cfg = minimal_cfg()
+    cfg[key] = value
+    assert error_matching(validate_yaml(cfg), f"Top-level key '{key}' must be a list")
+
+
+def test_non_mapping_stage_entry_is_a_validation_error():
+    cfg = minimal_cfg()
+    cfg["experiment"] = ["stage1"]
+    assert error_matching(validate_yaml(cfg), "A stage entry is not a mapping")
+
+
+def test_non_mapping_treatment_entry_is_a_validation_error():
+    cfg = minimal_cfg()
+    cfg["treatments"] = ["t1"]
+    assert error_matching(validate_yaml(cfg), "A treatment entry is not a mapping")
+
+
+def test_empty_actions_block_is_not_an_error():
+    cfg = minimal_cfg()
+    cfg["experiment"][0]["actions"] = None
+    assert validate_yaml(cfg) == []
+
+
+def test_non_list_actions_is_a_validation_error():
+    cfg = minimal_cfg()
+    cfg["experiment"][0]["actions"] = 5
+    assert error_matching(validate_yaml(cfg), "must be a list")
+
+
+def test_non_mapping_action_is_a_validation_error():
+    cfg = minimal_cfg()
+    cfg["experiment"][0]["actions"] = ["heat_stir"]
+    assert error_matching(validate_yaml(cfg), "is not a mapping")
+
+
+def test_empty_treatment_stages_block_is_not_an_error():
+    cfg = minimal_cfg()
+    cfg["treatments"][0]["stages"] = None
+    assert validate_yaml(cfg) == []
+
+
+def test_non_list_treatment_stages_is_a_validation_error():
+    cfg = minimal_cfg()
+    cfg["treatments"][0]["stages"] = 7
+    assert error_matching(validate_yaml(cfg), "must be a list")
+
+
+def test_non_mapping_treatment_stage_is_a_validation_error():
+    cfg = minimal_cfg()
+    cfg["treatments"][0]["stages"] = ["x"]
+    assert error_matching(validate_yaml(cfg), "is not a mapping")

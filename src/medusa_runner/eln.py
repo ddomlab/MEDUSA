@@ -68,10 +68,10 @@ class ELNReporter:
 
     def _collect_repo_versions(self) -> str:
         """Return a YAML string mapping repo name -> HEAD commit SHA for all known repos."""
-        fixed_repos = {
+        fixed_repos = { # TODO: make this configurable / fetch from package metadata or something.
             "MEDUSA": "/home/medusa/MEDUSA",
             "medusa-server": "/home/medusa/medusa-server",
-            "medusa-graph-editor": "/home/medusa/medusa-graph-editor",
+            "medusa-apps": "/home/medusa/medusa-apps",
         }
         matterlab_root = Path("/home/medusa/matterlab")
         matterlab_repos = {}
