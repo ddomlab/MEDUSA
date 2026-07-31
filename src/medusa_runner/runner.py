@@ -85,12 +85,13 @@ class ExperimentRunner:
         self.metadata = self.cfg.get("metadata", {})
         if graph_override is not None:
             self.metadata["graph_layout"] = graph_override
+        # If no log file is specified, create a default one based on the experiment name and current time.
         log_file = self.metadata.get("log_file") or (
             re.sub(r"[^\w\-]", "_", self.metadata.get("name", "experiment"))
             + datetime.now().strftime("_%y-%m-%d-%H:%M")
             + ".log"
         )
-        self.logger = logger or setup_logger(log_file, log_dir=self.workdir.logs)
+        self.logger = logger or setup_logger(log_file, log_dir=self.workdir.logs, name=f"MedusaYAML.{Path(log_file).stem}" if log_file else 'MedusaYAML')
         self._start_time = datetime.now()
         # Validate
         errors = validate_yaml(self.cfg)

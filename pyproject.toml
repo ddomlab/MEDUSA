@@ -15,7 +15,10 @@ dependencies = [
     "matterlab-pressure-gauges",
     "matterlab-pumps",
     "matterlab-relays",
+    "matterlab-rotavaps>=1.1.0",
     "matterlab-serial-device",
+    "matterlab-shakers>=1.1.0",
+    "matterlab-vacuum-controls>=1.1.0",
     "matterlab-valves",
     "medusa-sdl",
     "pyyaml",
@@ -29,15 +32,15 @@ medusa-run = "medusa_runner.cli:main"
 where = ["src"]
 
 [tool.uv.sources]
-matterlab-balances = { path = "../matterlab/balances", editable = true }
-matterlab-hotplates = { path = "../matterlab/hotplates", editable = true }
-matterlab-pressure-gauges = { path = "../matterlab/pressuregauge", editable = true }
-matterlab-pumps = { path = "../matterlab/pumps", editable = true }
-matterlab-relays = { path = "../matterlab/relays", editable = true }
-matterlab-serial-device = { path = "../matterlab/serial-device", editable = true }
-matterlab-valves = { path = "../matterlab/valves", editable = true }
 medusa-runner = { workspace = true, editable = true }
-medusa-sdl = { path = "../matterlab/themachine-pycontrol", editable = true }
+matterlab-balances = { path = "../matterlab/balances" }
+matterlab-hotplates = { path = "../matterlab/hotplates" }
+matterlab-pressure-gauges = { path = "../matterlab/pressuregauge" }
+matterlab-pumps = { path = "../matterlab/pumps" }
+matterlab-relays = { path = "../matterlab/relays" }
+matterlab-serial-device = { path = "../matterlab/serial-device" }
+medusa-sdl = { path = "../matterlab/themachine-pycontrol" }
+matterlab-valves = { path = "../matterlab/valves" }
 
 [tool.uv.workspace]
 members = [
@@ -46,6 +49,13 @@ members = [
 
 [dependency-groups]
 dev = [
+    "matterlab-balances",
+    "matterlab-hotplates",
+    "matterlab-pressure-gauges",
+    "matterlab-pumps",
+    "matterlab-relays",
+    "matterlab-serial-device",
+    "matterlab-valves",
     "medusa-runner",
     "medusa-sdl",
     "pytest>=8",

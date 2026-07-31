@@ -5,10 +5,10 @@ import logging
 import re
 import sys
 from pathlib import Path
-from typing import Any, List, Optional
+from typing import Any
 
 
-def parse_step_ranges(ranges: List[str], total: int = 0) -> set:
+def parse_step_ranges(ranges: list[str], total: int = 0) -> set:
     """
     Parse step range strings into a set of 1-indexed step numbers.
     Accepts individual steps ("3"), closed ranges ("1:5" or "1-5"), and
@@ -71,7 +71,7 @@ def seconds_to_duration_str(seconds: float) -> str:
     return "".join(parts)
 
 
-def setup_logger(log_file: Optional[str], log_dir: Path) -> logging.Logger:
+def setup_logger(log_file: str | None, log_dir: Path, name: str = "MedusaYAML") -> logging.Logger:
     """
     Configure and return the experiment logger.
     Args:
@@ -80,9 +80,14 @@ def setup_logger(log_file: Optional[str], log_dir: Path) -> logging.Logger:
     Returns:
         Configured Logger instance.
     """
-    logger = logging.getLogger("MedusaYAML")
+    logger = logging.getLogger(name)
     logger.setLevel(logging.DEBUG)
     logger.propagate = False
+
+    for h in list(logger.handlers):
+        logger.removeHandler(h)
+        h.close()
+
     fmt = "[%(asctime)s] %(levelname)s — %(message)s"
     datefmt = "%Y-%m-%d %H:%M:%S"
     formatter = logging.Formatter(fmt, datefmt=datefmt)
@@ -90,7 +95,7 @@ def setup_logger(log_file: Optional[str], log_dir: Path) -> logging.Logger:
     ch.setFormatter(formatter)
     logger.addHandler(ch)
     if log_file:
-        log_dir.mkdir(exist_ok=True)
+        log_dir.mkdir(parents=True, exist_ok=True)
         fh = logging.FileHandler(log_dir / log_file)
         fh.setFormatter(formatter)
         logger.addHandler(fh)
@@ -99,11 +104,11 @@ def setup_logger(log_file: Optional[str], log_dir: Path) -> logging.Logger:
 
 # Slack integration is optional: config/slackbot.py in the working directory,
 # imported lazily so the workdir can be put on sys.path first.
-_slackbot: Optional[Any] = None
+_slackbot: Any = None
 _slack_import_attempted = False
 
 
-def _get_slackbot() -> Optional[Any]:
+def _get_slackbot() -> Any | None:
     global _slackbot, _slack_import_attempted
     if not _slack_import_attempted:
         _slack_import_attempted = True

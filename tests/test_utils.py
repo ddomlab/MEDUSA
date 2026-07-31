@@ -1,4 +1,6 @@
-"""Tests for medusa_runner.utils: duration and step-range parsing."""
+"""Tests for medusa_runner.utils: duration and step-range parsing, logger setup."""
+
+import logging
 
 import pytest
 
@@ -6,6 +8,7 @@ from medusa_runner.utils import (
     parse_duration,
     parse_step_ranges,
     seconds_to_duration_str,
+    setup_logger,
 )
 
 
@@ -183,3 +186,120 @@ def test_round_trip_seconds_to_str_to_seconds(seconds):
 @pytest.mark.parametrize("text", ["0s", "45s", "1m", "1m30s", "30m", "1h", "1h30m", "1h30m45s", "2h15s"])
 def test_round_trip_str_to_seconds_to_str(text):
     assert seconds_to_duration_str(parse_duration(text)) == text
+
+
+# ---------------------------------------------------------------------------
+# setup_logger
+# ---------------------------------------------------------------------------
+@pytest.fixture
+def logger_name(request):
+    """
+    Hand out unique logger names and tear their handlers down afterwards.
+    setup_logger works on the process-global logging registry, so without this
+    one test's handlers (and open log files) would follow the suite around.
+    """
+    created = []
+
+    def make(suffix: str = "") -> str:
+        name = f"MedusaTest.{request.node.name}"
+        if suffix:
+            name += f".{suffix}"
+        created.append(name)
+        return name
+
+    yield make
+    for name in created:
+        logger = logging.getLogger(name)
+        for h in list(logger.handlers):
+            logger.removeHandler(h)
+            h.close()
+        logging.Logger.manager.loggerDict.pop(name, None)
+
+
+def handlers_by_type(logger, cls):
+    return [h for h in logger.handlers if isinstance(h, cls)]
+
+
+def test_attaches_one_stdout_and_one_file_handler(tmp_path, logger_name):
+    logger = setup_logger("run.log", log_dir=tmp_path, name=logger_name())
+    assert len(handlers_by_type(logger, logging.FileHandler)) == 1
+    # FileHandler subclasses StreamHandler, so count the stdout one by exact type.
+    assert len([h for h in logger.handlers if type(h) is logging.StreamHandler]) == 1
+    logger.info("hello")
+    assert "hello" in (tmp_path / "run.log").read_text()
+
+
+def test_no_log_file_is_stdout_only(tmp_path, logger_name):
+    logger = setup_logger(None, log_dir=tmp_path / "logs", name=logger_name())
+    assert len(logger.handlers) == 1
+    assert not (tmp_path / "logs").exists()  # dir isn't created when unused
+
+
+def test_creates_nested_log_dir(tmp_path, logger_name):
+    log_dir = tmp_path / "workdir" / "logs"
+    setup_logger("run.log", log_dir=log_dir, name=logger_name())
+    assert (log_dir / "run.log").exists()
+
+
+def test_repeat_calls_do_not_accumulate_handlers(tmp_path, logger_name):
+    """
+    getLogger returns a process-global singleton: without a reset, a second
+    ExperimentRunner in the same process would double every log line.
+    """
+    name = logger_name()
+    setup_logger("run.log", log_dir=tmp_path, name=name)
+    logger = setup_logger("run.log", log_dir=tmp_path, name=name)
+    assert len(logger.handlers) == 2
+
+
+def test_repeat_calls_emit_each_line_once(tmp_path, logger_name, capsys):
+    name = logger_name()
+    setup_logger("run.log", log_dir=tmp_path, name=name)
+    logger = setup_logger("run.log", log_dir=tmp_path, name=name)
+    logger.info("only once")
+    assert capsys.readouterr().out.count("only once") == 1
+    assert (tmp_path / "run.log").read_text().count("only once") == 1
+
+
+def test_reconfiguring_detaches_previous_log_file(tmp_path, logger_name):
+    """Each run gets its own file: the earlier run's log must not keep collecting."""
+    name = logger_name()
+    setup_logger("first.log", log_dir=tmp_path, name=name)
+    logger = setup_logger("second.log", log_dir=tmp_path, name=name)
+    logger.info("second run only")
+    assert (tmp_path / "first.log").read_text() == ""
+    assert "second run only" in (tmp_path / "second.log").read_text()
+
+
+def test_detached_file_handler_is_closed(tmp_path, logger_name):
+    """Stale handlers are closed, not just dropped — otherwise fds leak per run."""
+    name = logger_name()
+    stale = handlers_by_type(setup_logger("first.log", log_dir=tmp_path, name=name), logging.FileHandler)[0]
+    stale_stream = stale.stream  # close() nulls the attribute, so hold the file object
+    assert stale_stream is not None
+    setup_logger("second.log", log_dir=tmp_path, name=name)
+    assert stale_stream.closed
+
+
+def test_distinct_names_get_isolated_loggers(tmp_path, logger_name):
+    """Concurrent runners pass distinct names so they don't share one logger."""
+    first = setup_logger("first.log", log_dir=tmp_path, name=logger_name("a"))
+    second = setup_logger("second.log", log_dir=tmp_path, name=logger_name("b"))
+    assert first is not second
+    first.info("from first")
+    second.info("from second")
+    assert (tmp_path / "first.log").read_text().count("from first") == 1
+    assert "from second" not in (tmp_path / "first.log").read_text()
+    assert "from first" not in (tmp_path / "second.log").read_text()
+
+
+def test_child_names_do_not_propagate_to_parent(tmp_path, logger_name):
+    """
+    Runner names are dotted ("MedusaYAML.<run>"), so a configured parent would
+    otherwise see every child's records too.
+    """
+    parent = setup_logger("parent.log", log_dir=tmp_path, name=logger_name())
+    child = setup_logger("child.log", log_dir=tmp_path, name=logger_name("child"))
+    child.info("child message")
+    assert "child message" not in (tmp_path / "parent.log").read_text()
+    assert parent.propagate is False

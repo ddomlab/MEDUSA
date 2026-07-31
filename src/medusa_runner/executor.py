@@ -7,7 +7,7 @@ import json
 import logging
 import time
 from pathlib import Path
-from typing import Any, Dict, Optional
+from typing import Any
 
 from .models import TRANSFER_DEFAULTS
 from .paths import (
@@ -47,8 +47,8 @@ class ActionExecutor:
         self.logger = logger
         self.dry_run = dry_run
         self.sim = sim
-        self.medusa: Optional[Any] = None
-        self.sim_env: Optional[Any] = None  # MedusaSimulationEnvironment, held for snapshot()
+        self.medusa: Any | None = None
+        self.sim_env: Any | None = None  # MedusaSimulationEnvironment, held for snapshot()
 
     @property
     def mode_tag(self) -> str:
@@ -90,7 +90,7 @@ class ActionExecutor:
         self.medusa = self.sim_env.build_medusa(str(graph_path), defaults_dir=DEFAULT_SETTINGS_MODULE)
         self.logger.info("[SIM] Medusa simulation environment initialised.")
 
-    def sim_snapshot(self) -> Optional[Dict]:
+    def sim_snapshot(self) -> dict | None:
         """Return the simulation event snapshot, or None if sim is not initialised."""
         if self.sim_env is None:
             return None
@@ -99,7 +99,7 @@ class ActionExecutor:
     # ------------------------------------------------------------------
     # Dispatch
     # ------------------------------------------------------------------
-    def execute(self, compiled: Dict) -> None:
+    def execute(self, compiled: dict) -> None:
         """Dispatch a pre-compiled action dict to the appropriate hardware call."""
         action_type = compiled.get("action")
         mode_tag = self.mode_tag
@@ -221,7 +221,7 @@ class ActionExecutor:
         source: str,
         destination: str,
         volume: float,
-        transfer_params: Dict,
+        transfer_params: dict,
         label: str = "",
     ) -> None:
         """
@@ -229,18 +229,14 @@ class ActionExecutor:
         In sim mode, hardware calls are issued against simulated drivers — this method
         behaves identically to live mode from the interpreter's perspective; the
         simulation layer intercepts at the driver level.
-        Flush is handled by passing flush and flush speed to transfer_volumetric.
-        Manually controlled flushes.
-        Note: flush_volume is used as the flush volume per flush cycle by passing it
-        as the volume argument to the internal flush calls within transfer_volumetric.
-        The Medusa.transfer_volumetric flush parameter accepts a count; the flush volume
-        is the transfer volume itself. For a dedicated flush volume, this would require
-        a Medusa extension — currently flush reuses transfer volume.
+        Clean count is the number of rinse/flush cycles.
+        If the clean_count is greater than 0, the system will perform the specified number of rinse and/or flush cycles.
+        Rinse and flush are optional, and if enabled, the rinse/flush volumes (for each cycle) and speeds are specified in transfer_params.
         Args:
             source: Source vessel node ID.
             destination: Destination vessel node ID.
             volume: Transfer volume in mL.
-            transfer_params: Dict of pump/speed/flush settings.
+            transfer_params: dict of pump/speed/flush settings.
             label: Human-readable label for logging.
         """
         mode_tag = self.mode_tag
@@ -272,7 +268,7 @@ class ActionExecutor:
             transfer_params["flush_speed"] = (
                 0.2,
                 transfer_params["flush_speed"],
-            )  # magic number -- reasonable default for draw speed of gas
+            )  # magic number -- reasonable default for draw speed of gas, leaving for now because it isn't worth making configurable
 
         # In dry-run mode only, skip all hardware calls. In sim mode, self.medusa is
         # a simulated instance — calls proceed normally and are intercepted by sim drivers.
@@ -280,9 +276,10 @@ class ActionExecutor:
             return
 
         assert self.medusa is not None  # type checker
-        transfer_type = "liquid"
-        if source == "Gas Reservoir Vessel":
+        if source == "Gas Reservoir Vessel": # Somewhat of a magic number but is enforced by the YAML schema and Medusa graph. If source is the gas reservoir, we are transferring gas.
             transfer_type = "gas"
+        else:
+            transfer_type = "liquid"
         self.medusa.transfer_volumetric(
             pump_id=transfer_params["pump_id"],
             source=source,
@@ -299,6 +296,9 @@ class ActionExecutor:
         self.logger.info(
             f"Consider Dead Volume: {transfer_params['consider_dead_volume']} for this transfer "
         )
+
+        # Perform rinse/flush cycles if specified.
+        # Using transfer_volumetric instead of Medusa.rinse/flush to allow for custom draw/dispense speeds and volumes.
         for _ in range(transfer_params["clean_count"]):
             if transfer_params["rinse"]:
                 self.medusa.transfer_volumetric(
@@ -316,6 +316,7 @@ class ActionExecutor:
             if transfer_params["flush"]:
                 self.medusa.transfer_volumetric(
                     pump_id=transfer_params["pump_id"],
+                    # Somewhat of a "magic value," but is enforced by the YAML schema and Medusa graph. If source is the gas reservoir, we are transferring gas.
                     source="Gas Reservoir Vessel",
                     target=destination,
                     volume=transfer_params["flush_volume"],

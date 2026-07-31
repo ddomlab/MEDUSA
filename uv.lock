@@ -879,7 +879,7 @@ wheels = [
 [[package]]
 name = "matterlab-balances"
 version = "1.1.0"
-source = { editable = "../matterlab/balances" }
+source = { directory = "../matterlab/balances" }
 dependencies = [
     { name = "jinja2" },
     { name = "matterlab-serial-device" },
@@ -909,7 +909,7 @@ provides-extras = ["dev"]
 [[package]]
 name = "matterlab-hotplates"
 version = "1.1.1"
-source = { editable = "../matterlab/hotplates" }
+source = { directory = "../matterlab/hotplates" }
 dependencies = [
     { name = "matterlab-serial-device" },
 ]
@@ -931,7 +931,7 @@ provides-extras = ["dev"]
 [[package]]
 name = "matterlab-pressure-gauges"
 version = "1.1.0"
-source = { editable = "../matterlab/pressuregauge" }
+source = { directory = "../matterlab/pressuregauge" }
 dependencies = [
     { name = "matterlab-serial-device" },
 ]
@@ -952,7 +952,7 @@ provides-extras = ["dev"]
 [[package]]
 name = "matterlab-pumps"
 version = "1.1.0"
-source = { editable = "../matterlab/pumps" }
+source = { directory = "../matterlab/pumps" }
 dependencies = [
     { name = "matterlab-serial-device" },
 ]
@@ -974,7 +974,7 @@ provides-extras = ["dev"]
 [[package]]
 name = "matterlab-relays"
 version = "1.1.0"
-source = { editable = "../matterlab/relays" }
+source = { directory = "../matterlab/relays" }
 dependencies = [
     { name = "matterlab-serial-device" },
     { name = "modbus-tk" },
@@ -994,11 +994,23 @@ requires-dist = [
     { name = "ruff", marker = "extra == 'dev'" },
 ]
 provides-extras = ["dev"]
+
+[[package]]
+name = "matterlab-rotavaps"
+version = "1.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "matterlab-serial-device" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/e4/8b/3205edf551ca8adf36664d69e05b843682428f76cadde4d966ad99ce6f31/matterlab_rotavaps-1.1.0.tar.gz", hash = "sha256:06d3b204ab4a499e916026917deaeb3851a9812cf71ca458c361d1a05c9c794c", size = 9468, upload-time = "2026-03-18T18:15:28.448Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/ff/eb/891442694b0e0cd6104d14af3df3a933f52283f9ac91a011c62b1b2c896b/matterlab_rotavaps-1.1.0-py3-none-any.whl", hash = "sha256:c4a29a640a9a9c51a5f473f53fdd81c005870bf396547a69583a73db2128263b", size = 6666, upload-time = "2026-03-18T18:15:27.712Z" },
+]
 
 [[package]]
 name = "matterlab-serial-device"
 version = "1.1.0"
-source = { editable = "../matterlab/serial-device" }
+source = { directory = "../matterlab/serial-device" }
 dependencies = [
     { name = "pyserial" },
 ]
@@ -1018,9 +1030,33 @@ requires-dist = [
 provides-extras = ["dev"]
 
 [[package]]
+name = "matterlab-shakers"
+version = "1.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "matterlab-serial-device" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/5e/ee/85cb3bc344534aaf81eb8881d1db938b099985d355215a622ce3981151e2/matterlab_shakers-1.1.0.tar.gz", hash = "sha256:6de9fedcc36a514ccbb91d6e2a754a48ce611b994bec2b7834b6e486d4b87d04", size = 9440, upload-time = "2026-03-18T18:18:07.178Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/91/b9/9763dc7ca229a06f8865c51ee4b0382e513631ae363daee219a7f705072d/matterlab_shakers-1.1.0-py3-none-any.whl", hash = "sha256:5b59d4d7e3a0143283838bcf49b75a1be299fd5ea8088052973073c1d053b64a", size = 7339, upload-time = "2026-03-18T18:18:06.442Z" },
+]
+
+[[package]]
+name = "matterlab-vacuum-controls"
+version = "1.1.0"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "matterlab-serial-device" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/3a/f9/ddd8cffe5a4d40098c5dfd6cbbc36a94d1cbb096f3f07006c66330de4755/matterlab_vacuum_controls-1.1.0.tar.gz", hash = "sha256:aeff8d2322a40e3e6b01dcddc4b0f6c1f464de763900bf6e54b23d47f041cd9c", size = 10300, upload-time = "2026-03-18T18:16:23.216Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/65/41/4ad4fcffc2d9d80c0117aadbdf0aaf0c844a43c15909f3965737cc6ac0cb/matterlab_vacuum_controls-1.1.0-py3-none-any.whl", hash = "sha256:b02b0409bc9bf6fa9aab5b5d4184a0168075d751951b0b6691e89b0b0a7ad4ce", size = 7291, upload-time = "2026-03-18T18:16:22.066Z" },
+]
+
+[[package]]
 name = "matterlab-valves"
 version = "1.1.0"
-source = { editable = "../matterlab/valves" }
+source = { directory = "../matterlab/valves" }
 dependencies = [
     { name = "matterlab-serial-device" },
 ]
@@ -1049,7 +1085,10 @@ dependencies = [
     { name = "matterlab-pressure-gauges" },
     { name = "matterlab-pumps" },
     { name = "matterlab-relays" },
+    { name = "matterlab-rotavaps" },
     { name = "matterlab-serial-device" },
+    { name = "matterlab-shakers" },
+    { name = "matterlab-vacuum-controls" },
     { name = "matterlab-valves" },
     { name = "medusa-sdl" },
     { name = "pyyaml" },
@@ -1058,6 +1097,13 @@ dependencies = [
 
 [package.dev-dependencies]
 dev = [
+    { name = "matterlab-balances" },
+    { name = "matterlab-hotplates" },
+    { name = "matterlab-pressure-gauges" },
+    { name = "matterlab-pumps" },
+    { name = "matterlab-relays" },
+    { name = "matterlab-serial-device" },
+    { name = "matterlab-valves" },
     { name = "medusa-runner" },
     { name = "medusa-sdl" },
     { name = "pytest" },
@@ -1066,22 +1112,32 @@ dev = [
 
 [package.metadata]
 requires-dist = [
-    { name = "matterlab-balances", editable = "../matterlab/balances" },
-    { name = "matterlab-hotplates", editable = "../matterlab/hotplates" },
-    { name = "matterlab-pressure-gauges", editable = "../matterlab/pressuregauge" },
-    { name = "matterlab-pumps", editable = "../matterlab/pumps" },
-    { name = "matterlab-relays", editable = "../matterlab/relays" },
-    { name = "matterlab-serial-device", editable = "../matterlab/serial-device" },
-    { name = "matterlab-valves", editable = "../matterlab/valves" },
-    { name = "medusa-sdl", editable = "../matterlab/themachine-pycontrol" },
+    { name = "matterlab-balances", directory = "../matterlab/balances" },
+    { name = "matterlab-hotplates", directory = "../matterlab/hotplates" },
+    { name = "matterlab-pressure-gauges", directory = "../matterlab/pressuregauge" },
+    { name = "matterlab-pumps", directory = "../matterlab/pumps" },
+    { name = "matterlab-relays", directory = "../matterlab/relays" },
+    { name = "matterlab-rotavaps", specifier = ">=1.1.0" },
+    { name = "matterlab-serial-device", directory = "../matterlab/serial-device" },
+    { name = "matterlab-shakers", specifier = ">=1.1.0" },
+    { name = "matterlab-vacuum-controls", specifier = ">=1.1.0" },
+    { name = "matterlab-valves", directory = "../matterlab/valves" },
+    { name = "medusa-sdl", directory = "../matterlab/themachine-pycontrol" },
     { name = "pyyaml" },
     { name = "requests" },
 ]
 
 [package.metadata.requires-dev]
 dev = [
+    { name = "matterlab-balances", directory = "../matterlab/balances" },
+    { name = "matterlab-hotplates", directory = "../matterlab/hotplates" },
+    { name = "matterlab-pressure-gauges", directory = "../matterlab/pressuregauge" },
+    { name = "matterlab-pumps", directory = "../matterlab/pumps" },
+    { name = "matterlab-relays", directory = "../matterlab/relays" },
+    { name = "matterlab-serial-device", directory = "../matterlab/serial-device" },
+    { name = "matterlab-valves", directory = "../matterlab/valves" },
     { name = "medusa-runner", editable = "." },
-    { name = "medusa-sdl", editable = "../matterlab/themachine-pycontrol" },
+    { name = "medusa-sdl", directory = "../matterlab/themachine-pycontrol" },
     { name = "pytest", specifier = ">=8" },
     { name = "ty", specifier = ">=0.0.65" },
 ]
@@ -1089,7 +1145,7 @@ dev = [
 [[package]]
 name = "medusa-sdl"
 version = "0.2.3"
-source = { editable = "../matterlab/themachine-pycontrol" }
+source = { directory = "../matterlab/themachine-pycontrol" }
 dependencies = [
     { name = "flask" },
     { name = "matplotlib", version = "3.10.9", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.11'" },
