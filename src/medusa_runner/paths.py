@@ -27,6 +27,7 @@ DEFAULT_SETTINGS_MODULE = "config.default_settings"
 
 # Well-known /tmp paths shared with medusa-server's control blueprint.
 COMPILED_PLAN_PATH = Path("/tmp/medusa_compiled.yaml")
+UPLOAD_PLAN_PATH = Path("/tmp/medusa_compiled_upload.yaml")
 CURRENT_GRAPH_PATH = Path("/tmp/current_graph.json")
 INTERVENTION_REQUEST_PATH = Path("/tmp/medusa_intervention.json")
 INTERVENTION_ACK_PATH = Path("/tmp/medusa_intervention.ack")
@@ -65,6 +66,14 @@ class Workdir:
     @property
     def apikey(self) -> Path:
         return self.config / "apikey.yaml"
+
+    @property
+    def tmp_compiled(self) -> Path:
+        return COMPILED_PLAN_PATH
+
+    @property
+    def tmp_upload(self) -> Path:
+        return UPLOAD_PLAN_PATH
 
     def graph_path(self, graph_layout: str) -> Path:
         """

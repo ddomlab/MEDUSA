@@ -28,6 +28,7 @@ from .paths import (
     INTERVENTION_ACK_PATH,
     INTERVENTION_REQUEST_PATH,
     LIVE_COMMAND_PATH,
+    UPLOAD_PLAN_PATH,
     Workdir,
 )
 from .utils import parse_step_ranges, setup_logger, slack_alert
@@ -478,7 +479,9 @@ class ExperimentRunner:
         compiled_path = self.output_path
         temp_path = None
         if compiled_path is None:
-            temp_path = Path("/tmp/medusa_compiled_upload.yaml")
+            # temp_path = Path("/tmp/medusa_compiled_upload.yaml")
+    
+            temp_path = Path(UPLOAD_PLAN_PATH)
             self._write_compiled_to_path(temp_path)
             compiled_path = temp_path
         try:
