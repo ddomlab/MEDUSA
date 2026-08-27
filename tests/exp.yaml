@@ -1,0 +1,223 @@
+# ============================================================
+# MEDUSA Experiment Configuration — Stage-Based (Paradigm 2)
+# ============================================================
+#
+# TIMING MODEL
+# ────────────
+# Each stage fires after its upstream dependency completes,
+# plus an optional delay. This means timing is robust to
+# hardware delays — if a transfer takes longer, downstream
+# stages shift accordingly rather than overlapping.
+#
+# Stage dependency graph (DAG):
+#
+#   experiment_start
+#        │
+#        ├─► global.sparge          (runs at experiment start)
+#        │        │
+#        │        └─► [all initial_dose stages]
+#        │                  │
+#        │                  └─► [all second_dose stages, after 24h]
+#        │                             │
+#        │                             └─► [third_dose, after 48h, 90/5/5 only]
+#        │
+#        └─► global.heat_on         (concurrent with sparge)
+#
+# STAGE RESOLUTION ORDER
+# ──────────────────────
+# Stages are topologically sorted before execution.
+# Within a stage, actions run sequentially in listed order.
+# Per-condition stages are expanded per-vial before sorting.
+#
+# REPLICATE GROUPING
+# ──────────────────
+# Option A (implicit):
+#   vial_prefix: "9055Vial"
+#   num_replicates: 3         →  9055Vial1, 9055Vial2, 9055Vial3
+#
+# Option B (explicit):
+#   vials: ["9055Vial1", "CustomVial", "AnotherVial"]
+#
+# All vials in a condition receive the same treatment plan.
+#
+# VALID ACTION TYPES
+# ──────────────────
+# transfer, heat_stir, slack_alert, manual_intervention,
+# exchange_atmosphere, gas_connection
+# ============================================================
+
+experiment:
+  name: "Fluorene Polymerization Screen"
+  graph_layout: "config/notmsok.json"   # path passed directly to Medusa()
+  log_file: "experiment.log"            # timestamped suffix added automatically
+  dry_run: false
+
+# ── Global stages ─────────────────────────────────────────────
+# Applied once (not per-vial). Use as shared synchronization
+# points that conditions can depend on.
+global_stages:
+
+  - name: "experiment_start"
+    after: null                       # null = fires immediately at t=0
+    delay: "0h"
+    actions:
+      - action: slack_alert
+        message: "Experiment '{experiment.name}' started."
+
+  - name: "sparge"
+    after: "experiment_start"
+    delay: "0h"
+    actions:
+      - action: exchange_atmosphere
+        vessels: all
+        syringe_pump: 3
+        note: "Purge all vials with N2 before dosing"
+
+  - name: "heat_on"
+    after: "experiment_start"
+    delay: "0h"                       # concurrent with sparge (both after experiment_start)
+    actions:
+      - action: heat_stir
+        vessels: all
+        heat: true
+        temperature: 80.0
+        stir: true
+        rpm: 400.0
+
+  - name: "heat_off"
+    after: "global.final_alert"
+    delay: "0h"
+    actions:
+      - action: heat_stir
+        vessels: all
+        heat: false
+        temperature: 20.0
+        stir: true
+        rpm: 200.0
+
+  - name: "final_alert"
+    after: null                       # absolute time anchor — see note below
+    at: "72h"                         # relative to experiment_start (absolute fallback)
+    actions:
+      - action: slack_alert
+        message: "72h mark reached. All dosing complete."
+
+# ── Conditions ────────────────────────────────────────────────
+conditions:
+
+  - name: "100"
+    enabled: true
+    # Implicit grouping: expands to 100Vial1, 100Vial2, 100Vial3
+    vial_prefix: "100Vial"
+    num_replicates: 3
+    source: "StockB"
+    stages:
+      - name: "initial_dose"
+        after: "global.sparge"        # wait for N2 purge to finish
+        delay: "0h"
+        actions:
+          - action: transfer
+            volume_mL: 3.0
+            note: "Full dose upfront"
+          - action: slack_alert
+            message: "100 condition: initial dose complete."
+
+  - name: "50/50"
+    enabled: true
+    vial_prefix: "50Vial"
+    num_replicates: 3
+    source: "StockB"
+    stages:
+      - name: "initial_dose"
+        after: "global.sparge"
+        delay: "0h"
+        actions:
+          - action: transfer
+            volume_mL: 1.5
+            note: "First half dose"
+
+      - name: "second_dose"
+        after: "50/50.initial_dose"   # condition-scoped reference
+        delay: "24h"
+        actions:
+          - action: transfer
+            volume_mL: 1.5
+            note: "Second half dose"
+
+  - name: "90/10"
+    enabled: true
+    vial_prefix: "9010Vial"
+    num_replicates: 3
+    source: "StockB"
+    stages:
+      - name: "initial_dose"
+        after: "global.sparge"
+        delay: "0h"
+        actions:
+          - action: transfer
+            volume_mL: 2.7
+
+      - name: "second_dose"
+        after: "90/10.initial_dose"
+        delay: "24h"
+        actions:
+          - action: transfer
+            volume_mL: 0.3
+
+  - name: "90/5/5"
+    enabled: true
+    # Explicit grouping: use this when vial names don't follow a simple pattern
+    vials: ["9055Vial1", "9055Vial2", "9055Vial3"]
+    source: "StockB"
+    stages:
+      - name: "initial_dose"
+        after: "global.sparge"
+        delay: "0h"
+        actions:
+          - action: transfer
+            volume_mL: 2.7
+
+      - name: "second_dose"
+        after: "90/5/5.initial_dose"
+        delay: "24h"
+        actions:
+          - action: transfer
+            volume_mL: 0.15
+
+      - name: "third_dose"
+        after: "90/5/5.second_dose"
+        delay: "24h"
+        actions:
+          - action: transfer
+            volume_mL: 0.15
+          - action: slack_alert
+            message: "90/5/5 final dose complete."
+
+      # Condition-local monitoring event
+      - name: "midpoint_check"
+        after: "90/5/5.second_dose"
+        delay: "12h"
+        actions:
+          - action: manual_intervention
+            message: "Visually inspect 90/5/5 vials for precipitation."
+            slack_alert: true
+
+  - name: "99/1"
+    enabled: true
+    vial_prefix: "99Vial"
+    num_replicates: 3
+    source: "StockB"
+    stages:
+      - name: "initial_dose"
+        after: "global.sparge"
+        delay: "0h"
+        actions:
+          - action: transfer
+            volume_mL: 2.97
+
+      - name: "second_dose"
+        after: "99/1.initial_dose"
+        delay: "24h"
+        actions:
+          - action: transfer
+            volume_mL: 0.03

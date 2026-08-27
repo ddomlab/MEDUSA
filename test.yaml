@@ -1,0 +1,20 @@
+metadata:
+  graph_layout: 10Valve_6BlueValve.json
+  transfer_order: replicate
+  pump_id: Pump
+  draw_speed: 1
+  dispense_speed: 1
+  clean_count: 3
+  rinse_volume: 2.5
+  rinse_source: rinse_solvent
+  rinse_speed: 4
+  flush_speed: 4
+  flush_volume: 5
+  transfer_multiplier: 1
+  transfer_offset: 0
+experiment:
+- stage: Await command
+  at: 0h
+  actions:
+  - action: await_command
+treatments: []
