@@ -119,7 +119,7 @@ class LogPthTests(unittest.TestCase):
         self.assertIn("PTH Dashboard View", extra_fields)
         self.assertTrue(
             extra_fields["PTH Dashboard View"]["value"].startswith(
-                "https://eln.ddomlab.org:5000/pth/dashboard?"
+                "https://pth.ddomlab.org/pth/dashboard?"
             )
         )
 
