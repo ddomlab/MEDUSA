@@ -18,6 +18,7 @@ from typing import Dict, List, Optional
 import yaml
 
 from .compiler import ExperimentCompiler, action_description, write_compiled_yaml
+from . import graph_history
 from .eln import ELNReporter
 from .executor import ActionExecutor
 from .models import TRANSFER_DEFAULTS, ExperimentStage, Treatment
@@ -122,6 +123,8 @@ class ExperimentRunner:
         self._compiled_stages: List[Dict] = []
         self._compiler: Optional[ExperimentCompiler] = None
         self._current_step: int = 0
+        # Result of the last-used-graph comparison, filled in at run start
+        self._graph_check: Optional[Dict] = None
         self._total_steps: int = 0
 
     # ------------------------------------------------------------------
@@ -137,6 +140,17 @@ class ExperimentRunner:
         self.logger.info(f"{mode_tag}Loading experiment: {self.metadata.get('name', self.yaml_path.name)}")
 
         graph_path = self._graph_path()
+        self._graph_check = graph_history.check(
+            self.workdir.config,
+            self.yaml_path.name,
+            self.metadata.get("graph_layout"),
+            graph_path,
+        )
+        if self._graph_check["changed"]:
+            self.logger.warning(f"GRAPH CHANGED: {graph_history.describe(self._graph_check)}")
+        else:
+            self.logger.info(graph_history.describe(self._graph_check))
+
         if self.sim:
             self.executor.init_sim(graph_path)
         elif not self.dry_run:
@@ -175,6 +189,17 @@ class ExperimentRunner:
             else:
                 self.logger.warning(f"Graph layout file not found: {graph_path}")
 
+        # Remember the graph this protocol ran with, so the next run can warn
+        # if it changed. Only live runs are recorded — a dry-run or sim against
+        # a scratch graph must not overwrite what the protocol really uses.
+        if not self.dry_run and not self.sim:
+            graph_history.record(
+                self.workdir.config,
+                self.yaml_path.name,
+                self.metadata.get("graph_layout"),
+                graph_path,
+            )
+
         t0 = time.time()
         self.logger.info(f"{mode_tag}Experiment start time: {datetime.now().isoformat()}")
 
@@ -210,6 +235,10 @@ class ExperimentRunner:
         print("=" * 60)
         print(f"  Name        : {self.metadata.get('name', 'N/A')}")
         print(f"  Graph layout: {self.metadata.get('graph_layout', 'N/A')}")
+        if self._graph_check and self._graph_check["changed"]:
+            print("-" * 60)
+            print("  !! GRAPH WARNING")
+            print(f"  {graph_history.describe(self._graph_check)}")
         print(f"  Log file    : {self.metadata.get('log_file', 'N/A')}")
         print(f"  Stages      : {len(self.stages)}")
         print(f"  Treatments  : {len(self.treatments)}")

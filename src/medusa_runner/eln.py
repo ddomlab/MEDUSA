@@ -19,8 +19,8 @@ import yaml
 from .paths import Workdir
 
 ELN_EXPERIMENTS_URL = "https://eln.ddomlab.org/api/v2/experiments"
-PTH_RANGE_URL = "https://eln.ddomlab.org:5000/pth/api/range"
-PTH_DASHBOARD_URL = "https://eln.ddomlab.org:5000/pth/dashboard"
+PTH_RANGE_URL = "https://pth.ddomlab.org/pth/api/range"
+PTH_DASHBOARD_URL = "https://pth.ddomlab.org/pth/dashboard"
 
 
 class ELNReporter:
