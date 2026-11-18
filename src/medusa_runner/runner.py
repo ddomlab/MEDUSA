@@ -156,6 +156,17 @@ class ExperimentRunner:
         elif not self.dry_run:
             self._confirm_start()
             self.executor.init_live(graph_path)
+            # Remember the graph the device is now connected with, so the next
+            # run (of any program) can warn if it changed. Recorded as soon as
+            # hardware connects, so a run stopped during ELN upload or compiling
+            # still counts. Only live runs are recorded — a dry-run or sim
+            # against a scratch graph must not overwrite what the machine uses.
+            graph_history.record(
+                self.workdir.config,
+                self.yaml_path.name,
+                self.metadata.get("graph_layout"),
+                graph_path,
+            )
 
         if self.eln is not None:
             self.eln.upload_start(self.yaml_path, graph_path)
@@ -188,17 +199,6 @@ class ExperimentRunner:
                 self.logger.info(f"Graph layout copied to {CURRENT_GRAPH_PATH}")
             else:
                 self.logger.warning(f"Graph layout file not found: {graph_path}")
-
-        # Remember the graph this protocol ran with, so the next run can warn
-        # if it changed. Only live runs are recorded — a dry-run or sim against
-        # a scratch graph must not overwrite what the protocol really uses.
-        if not self.dry_run and not self.sim:
-            graph_history.record(
-                self.workdir.config,
-                self.yaml_path.name,
-                self.metadata.get("graph_layout"),
-                graph_path,
-            )
 
         t0 = time.time()
         self.logger.info(f"{mode_tag}Experiment start time: {datetime.now().isoformat()}")
