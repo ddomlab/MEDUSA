@@ -1,4 +1,6 @@
 """YAML loading and lightweight structural validation of experiment files."""
+
+from collections import Counter
 from pathlib import Path
 from typing import Dict, List
 
@@ -27,15 +29,33 @@ def validate_yaml(cfg: Dict) -> List[str]:
         List of validation error strings. Empty list means valid.
     """
     errors = []
+    if not isinstance(cfg, dict):
+        return ["Experiment file must parse to a mapping at the top level."]
     for key in ("metadata", "experiment", "treatments"):
         if key not in cfg:
             errors.append(f"Missing required top-level key: '{key}'.")
     if errors:
         return errors  # Can't continue without structure
+    for key in ("experiment", "treatments"):
+        if not isinstance(cfg[key], list):
+            errors.append(f"Top-level key '{key}' must be a list of entries.")
+    if errors:
+        return errors  # Can't continue without structure
+    # Non-mapping entries can't be inspected further; report and skip them below
+    stages = [s for s in cfg["experiment"] if isinstance(s, dict)]
+    for s in cfg["experiment"]:
+        if not isinstance(s, dict):
+            errors.append(f"A stage entry is not a mapping: {s!r}.")
     # Collect valid stage names
-    stage_names = {s["stage"] for s in cfg["experiment"]}
+    stage_names = {s["stage"] for s in stages if "stage" in s}
+    # Stage names key treatment overrides and the compiled plan, so they must be unique.
+    # Reported once per offending name, not once per occurrence.
+    name_counts = Counter(s["stage"] for s in stages if "stage" in s)
+    for name, count in name_counts.items():
+        if count > 1:
+            errors.append(f"Duplicate stage name '{name}' appears {count} times; stage names must be unique.")
     # Validate experiment stages
-    for stage in cfg["experiment"]:
+    for stage in stages:
         if "stage" not in stage:
             errors.append("A stage entry is missing the 'stage' key.")
         if "at" not in stage:
@@ -45,7 +65,16 @@ def validate_yaml(cfg: Dict) -> List[str]:
                 parse_duration(stage["at"])
             except ValueError as e:
                 errors.append(str(e))
-        for action in stage.get("actions", []):
+        actions = stage.get("actions") or []
+        if not isinstance(actions, list):
+            errors.append(f"'actions' in stage '{stage.get('stage', '?')}' must be a list.")
+            actions = []
+        for action in actions:
+            if not isinstance(action, dict):
+                errors.append(
+                    f"An action in stage '{stage.get('stage', '?')}' is not a mapping: {action!r}."
+                )
+                continue
             action_type = action.get("action")
             if action_type == "heat_stir":
                 for field in ("hotplate", "temp", "rpm"):
@@ -62,7 +91,10 @@ def validate_yaml(cfg: Dict) -> List[str]:
                 if "message" not in action:
                     errors.append(f"manual_intervention in stage '{stage.get('stage')}' missing 'message'.")
     # Validate treatments
-    for treatment in cfg.get("treatments", []):
+    for treatment in cfg["treatments"]:
+        if not isinstance(treatment, dict):
+            errors.append(f"A treatment entry is not a mapping: {treatment!r}.")
+            continue
         if "name" not in treatment:
             errors.append("A treatment entry is missing the 'name' key.")
         has_prefix = "vial_prefix" in treatment and "num_replicates" in treatment
@@ -72,9 +104,23 @@ def validate_yaml(cfg: Dict) -> List[str]:
                 f"Treatment '{treatment.get('name', '?')}' must define either "
                 f"(vial_prefix + num_replicates) or vials."
             )
-        for ts in treatment.get("stages", []):
+        treatment_stages = treatment.get("stages") or []
+        if not isinstance(treatment_stages, list):
+            errors.append(
+                f"'stages' in treatment '{treatment.get('name', '?')}' must be a list."
+            )
+            treatment_stages = []
+        for ts in treatment_stages:
+            if not isinstance(ts, dict):
+                errors.append(
+                    f"A stage entry in treatment '{treatment.get('name', '?')}' "
+                    f"is not a mapping: {ts!r}."
+                )
+                continue
             if "stage" not in ts:
-                errors.append(f"A stage entry in treatment '{treatment.get('name', '?')}' is missing 'stage'.")
+                errors.append(
+                    f"A stage entry in treatment '{treatment.get('name', '?')}' is missing 'stage'."
+                )
             elif ts["stage"] not in stage_names:
                 errors.append(
                     f"Treatment '{treatment.get('name', '?')}' references unknown stage '{ts['stage']}'."

@@ -1,0 +1,489 @@
+{
+  "nodes": [
+    {
+      "name": "Pump",
+      "settings": {
+        "address": 1,
+        "com_port": "/dev/ttyUSB0",
+        "init_valve": 1,
+        "num_valve_port": 12,
+        "out_valve": 1,
+        "pump_model": "SY01C",
+        "syringe_volume": 0.0025
+      },
+      "type": "RunzePump"
+    },
+    {
+      "name": "Valve",
+      "settings": {
+        "address": 3,
+        "com_port": "/dev/ttyUSB0",
+        "num_port": 10
+      },
+      "type": "RunzeSelectionValve"
+    },
+    {
+      "name": "Hotplate",
+      "settings": {
+        "com_port": "/dev/ttyACM0",
+        "max_rpm": 1500,
+        "max_temp": 300
+      },
+      "type": "IKAHotplate"
+    },
+    {
+      "name": "Waste Vessel",
+      "settings": {
+        "addable": true,
+        "content": "waste",
+        "current_volume": 0,
+        "max_volume": 100000,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Gas Reservoir Vessel",
+      "settings": {
+        "addable": false,
+        "content": "gas",
+        "current_volume": 1000000000,
+        "max_volume": 1000000000,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Stock B",
+      "settings": {
+        "addable": false,
+        "content": "Stock B",
+        "current_volume": 99,
+        "max_volume": 100,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_blue",
+      "settings": {
+        "address": 4,
+        "com_port": "/dev/ttyUSB0",
+        "num_port": 10
+      },
+      "type": "RunzeSelectionValve"
+    },
+    {
+      "name": "rinse_solvent",
+      "settings": {
+        "addable": true,
+        "content": "",
+        "current_volume": 249,
+        "max_volume": 250,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Vial#1",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Vial#2",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Vial#3",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Vial#4",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Vial#5",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Vial#6",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Vial#7",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Vial#8",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Vial#9",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Vial#10",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Blue_Vial#1",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Blue_Vial#2",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Blue_Vial#3",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Blue_Vial#4",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Blue_Vial#5",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    },
+    {
+      "name": "Valve_Blue_Vial#6",
+      "settings": {
+        "addable": true,
+        "content": "empty",
+        "current_volume": 0,
+        "max_volume": 10,
+        "min_volume": 0,
+        "removable": true
+      },
+      "type": "Vessel"
+    }
+  ],
+  "links": [
+    {
+      "source": "Pump",
+      "source_port": 1,
+      "target": "Waste Vessel",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 3,
+      "target": "Valve",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 4,
+      "target": "Stock B",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 12,
+      "target": "Valve_blue",
+      "type": "volumetric"
+    },
+    {
+      "source": "Pump",
+      "source_port": 11,
+      "target": "rinse_solvent",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 1,
+      "target": "Valve_Vial#1",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 2,
+      "target": "Valve_Vial#2",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 3,
+      "target": "Valve_Vial#3",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 4,
+      "target": "Valve_Vial#4",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 5,
+      "target": "Valve_Vial#5",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 6,
+      "target": "Valve_Vial#6",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 7,
+      "target": "Valve_Vial#7",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 8,
+      "target": "Valve_Vial#8",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 9,
+      "target": "Valve_Vial#9",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve",
+      "source_port": 10,
+      "target": "Valve_Vial#10",
+      "type": "volumetric"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Vial#10",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Vial#9",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Vial#8",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Vial#7",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Vial#6",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Vial#5",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Vial#4",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Vial#3",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Vial#2",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Vial#1",
+      "type": "thermal"
+    },
+    {
+      "source": "Valve_blue",
+      "source_port": 1,
+      "target": "Valve_Blue_Vial#1",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve_blue",
+      "source_port": 2,
+      "target": "Valve_Blue_Vial#2",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve_blue",
+      "source_port": 3,
+      "target": "Valve_Blue_Vial#3",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve_blue",
+      "source_port": 4,
+      "target": "Valve_Blue_Vial#4",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve_blue",
+      "source_port": 5,
+      "target": "Valve_Blue_Vial#5",
+      "type": "volumetric"
+    },
+    {
+      "source": "Valve_blue",
+      "source_port": 6,
+      "target": "Valve_Blue_Vial#6",
+      "type": "volumetric"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Blue_Vial#1",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Blue_Vial#2",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Blue_Vial#3",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Blue_Vial#4",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Blue_Vial#5",
+      "type": "thermal"
+    },
+    {
+      "source": "Hotplate",
+      "target": "Valve_Blue_Vial#6",
+      "type": "thermal"
+    }
+  ]
+}

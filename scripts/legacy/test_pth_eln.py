@@ -4,6 +4,7 @@ _pth_stats, _log_pth, and _eln_patch_extra_fields.
 
 Run with: python3 -m unittest discover -s tests
 """
+
 import json
 import sys
 import unittest
@@ -116,9 +117,11 @@ class LogPthTests(unittest.TestCase):
         # PTH Data Request field removed; dashboard link kept
         self.assertNotIn("PTH Data Request", extra_fields)
         self.assertIn("PTH Dashboard View", extra_fields)
-        self.assertTrue(extra_fields["PTH Dashboard View"]["value"].startswith(
-            "https://eln.ddomlab.org:5000/pth/dashboard?"
-        ))
+        self.assertTrue(
+            extra_fields["PTH Dashboard View"]["value"].startswith(
+                "https://pth.ddomlab.org/pth/dashboard?"
+            )
+        )
 
         # Time window fields
         self.assertEqual(extra_fields["Start Time"]["value"], "2026-06-20T10:00")

@@ -2,6 +2,7 @@
 Experiment orchestration: loads and validates the experiment YAML, compiles
 the action plan, schedules stages, and drives the executor and ELN reporter.
 """
+
 import json
 import logging
 import random
@@ -17,6 +18,7 @@ from typing import Dict, List, Optional
 import yaml
 
 from .compiler import ExperimentCompiler, action_description, write_compiled_yaml
+from . import graph_history
 from .eln import ELNReporter
 from .executor import ActionExecutor
 from .models import TRANSFER_DEFAULTS, ExperimentStage, Treatment
@@ -27,6 +29,7 @@ from .paths import (
     INTERVENTION_ACK_PATH,
     INTERVENTION_REQUEST_PATH,
     LIVE_COMMAND_PATH,
+    UPLOAD_PLAN_PATH,
     Workdir,
 )
 from .utils import parse_step_ranges, setup_logger, slack_alert
@@ -48,6 +51,7 @@ class ExperimentRunner:
         random_seed: Seed for reproducible 'random' transfer ordering.
         workdir: Working directory holding logs/, config/, graphs/, programs/.
     """
+
     def __init__(
         self,
         yaml_path: Path,
@@ -83,12 +87,13 @@ class ExperimentRunner:
         self.metadata = self.cfg.get("metadata", {})
         if graph_override is not None:
             self.metadata["graph_layout"] = graph_override
+        # If no log file is specified, create a default one based on the experiment name and current time.
         log_file = self.metadata.get("log_file") or (
             re.sub(r"[^\w\-]", "_", self.metadata.get("name", "experiment"))
             + datetime.now().strftime("_%y-%m-%d-%H:%M")
             + ".log"
         )
-        self.logger = logger or setup_logger(log_file, log_dir=self.workdir.logs)
+        self.logger = logger or setup_logger(log_file, log_dir=self.workdir.logs, name=f"MedusaYAML.{Path(log_file).stem}" if log_file else 'MedusaYAML')
         self._start_time = datetime.now()
         # Validate
         errors = validate_yaml(self.cfg)
@@ -107,8 +112,7 @@ class ExperimentRunner:
             if k in self.metadata:
                 self._global_defaults[k] = self.metadata[k]
         self.treatments: List[Treatment] = [
-            Treatment(t, self._global_defaults)
-            for t in self.cfg.get("treatments", [])
+            Treatment(t, self._global_defaults) for t in self.cfg.get("treatments", [])
         ]
         self._transfer_order: str = self.metadata.get("transfer_order", "replicate")
         self.executor = ActionExecutor(logger=self.logger, dry_run=dry_run, sim=sim)
@@ -119,6 +123,8 @@ class ExperimentRunner:
         self._compiled_stages: List[Dict] = []
         self._compiler: Optional[ExperimentCompiler] = None
         self._current_step: int = 0
+        # Result of the last-used-graph comparison, filled in at run start
+        self._graph_check: Optional[Dict] = None
         self._total_steps: int = 0
 
     # ------------------------------------------------------------------
@@ -134,11 +140,33 @@ class ExperimentRunner:
         self.logger.info(f"{mode_tag}Loading experiment: {self.metadata.get('name', self.yaml_path.name)}")
 
         graph_path = self._graph_path()
+        self._graph_check = graph_history.check(
+            self.workdir.config,
+            self.yaml_path.name,
+            self.metadata.get("graph_layout"),
+            graph_path,
+        )
+        if self._graph_check["changed"]:
+            self.logger.warning(f"GRAPH CHANGED: {graph_history.describe(self._graph_check)}")
+        else:
+            self.logger.info(graph_history.describe(self._graph_check))
+
         if self.sim:
             self.executor.init_sim(graph_path)
         elif not self.dry_run:
             self._confirm_start()
             self.executor.init_live(graph_path)
+            # Remember the graph the device is now connected with, so the next
+            # run (of any program) can warn if it changed. Recorded as soon as
+            # hardware connects, so a run stopped during ELN upload or compiling
+            # still counts. Only live runs are recorded — a dry-run or sim
+            # against a scratch graph must not overwrite what the machine uses.
+            graph_history.record(
+                self.workdir.config,
+                self.yaml_path.name,
+                self.metadata.get("graph_layout"),
+                graph_path,
+            )
 
         if self.eln is not None:
             self.eln.upload_start(self.yaml_path, graph_path)
@@ -161,8 +189,7 @@ class ExperimentRunner:
             active_count = sum(1 for i in range(1, self._total_steps + 1) if i in self._step_filter)
             skipped_count = self._total_steps - active_count
             self.logger.info(
-                f"Step filter active: {active_count} steps will execute, "
-                f"{skipped_count} will be skipped"
+                f"Step filter active: {active_count} steps will execute, {skipped_count} will be skipped"
             )
 
         # Copy the graph layout file so the web monitor always has the current graph
@@ -176,9 +203,11 @@ class ExperimentRunner:
         t0 = time.time()
         self.logger.info(f"{mode_tag}Experiment start time: {datetime.now().isoformat()}")
 
-        for stage in self.stages:
+        # _compiled_stages is built in self.stages order, so pair them positionally
+        # rather than by name — names are validated unique, but the index is exact.
+        for stage, stage_entry in zip(self.stages, self._compiled_stages):
             self._wait_for_stage(stage, t0)
-            self._run_stage(stage)
+            self._run_stage(stage, stage_entry)
 
         self.logger.info(f"{mode_tag}All stages complete.")
 
@@ -201,16 +230,20 @@ class ExperimentRunner:
 
     def _confirm_start(self) -> None:
         """Prompt the user to confirm experiment metadata before live execution."""
-        print("\n" + "="*60)
+        print("\n" + "=" * 60)
         print("  MEDUSA EXPERIMENT — LIVE MODE")
-        print("="*60)
+        print("=" * 60)
         print(f"  Name        : {self.metadata.get('name', 'N/A')}")
         print(f"  Graph layout: {self.metadata.get('graph_layout', 'N/A')}")
+        if self._graph_check and self._graph_check["changed"]:
+            print("-" * 60)
+            print("  !! GRAPH WARNING")
+            print(f"  {graph_history.describe(self._graph_check)}")
         print(f"  Log file    : {self.metadata.get('log_file', 'N/A')}")
         print(f"  Stages      : {len(self.stages)}")
         print(f"  Treatments  : {len(self.treatments)}")
         print(f"  Transfer order: {self._transfer_order}")
-        print("="*60)
+        print("=" * 60)
         if self.yes:
             print("  --yes flag set, skipping confirmation.")
             return
@@ -280,24 +313,23 @@ class ExperimentRunner:
         self._compiled_stages = self._compiler.compile()
         self._total_steps = sum(len(s["actions"]) for s in self._compiled_stages)
 
-    def _run_stage(self, stage: ExperimentStage) -> None:
-        """Execute pre-compiled actions for one stage, logging step progress."""
+    def _run_stage(self, stage: ExperimentStage, stage_entry: Dict) -> None:
+        """Execute pre-compiled actions for one stage, logging step progress.
+
+        stage_entry is the compiled plan entry for this stage, passed in by
+        position so duplicate stage names cannot alias the wrong entry.
+        """
         mode_tag = self.executor.mode_tag
         self.logger.info(f"{mode_tag}--- BEGIN stage '{stage.name}' ---")
-        stage_entry = next(s for s in self._compiled_stages if s["stage"] == stage.name)
         # Iterate a copy: a completed await_command session splices its received
         # actions into stage_entry["actions"] in place.
         for compiled in list(stage_entry["actions"]):
             self._current_step += 1
             desc = action_description(compiled)
             if self._step_filter is not None and self._current_step not in self._step_filter:
-                self.logger.info(
-                    f"{mode_tag}Skipping {desc}, Step {self._current_step}/{self._total_steps}"
-                )
+                self.logger.info(f"{mode_tag}Skipping {desc}, Step {self._current_step}/{self._total_steps}")
                 continue
-            self.logger.info(
-                f"{mode_tag}Executing {desc}, Step {self._current_step}/{self._total_steps}"
-            )
+            self.logger.info(f"{mode_tag}Executing {desc}, Step {self._current_step}/{self._total_steps}")
             if compiled.get("action") in ("await_command", "exit_await_command"):
                 self._handle_await_action(stage, stage_entry, compiled)
                 continue
@@ -357,11 +389,15 @@ class ExperimentRunner:
         # Stale commands from a previous session must not execute
         command_path.unlink(missing_ok=True)
         started_at = datetime.now().isoformat(timespec="seconds")
-        AWAIT_STATE_PATH.write_text(json.dumps({
-            "awaiting": True,
-            "since": started_at,
-            "command_file": str(command_path),
-        }))
+        AWAIT_STATE_PATH.write_text(
+            json.dumps(
+                {
+                    "awaiting": True,
+                    "since": started_at,
+                    "command_file": str(command_path),
+                }
+            )
+        )
         self.logger.info(
             f"{mode_tag}await_command: polling {command_path} every {poll_interval}s. "
             "Append actions as a YAML list; append '- action: exit_await_command' to finish."
@@ -429,7 +465,7 @@ class ExperimentRunner:
             "ended_at": datetime.now().isoformat(timespec="seconds"),
         }
         idx = next(i for i, a in enumerate(stage_entry["actions"]) if a is compiled)
-        stage_entry["actions"][idx:idx + 1] = [start_marker, *received, end_marker]
+        stage_entry["actions"][idx : idx + 1] = [start_marker, *received, end_marker]
         delta = len(received) + 1  # 1 slot -> 2 markers + received actions
         awaited_step = self._current_step
         self._total_steps += delta
@@ -472,7 +508,9 @@ class ExperimentRunner:
         compiled_path = self.output_path
         temp_path = None
         if compiled_path is None:
-            temp_path = Path("/tmp/medusa_compiled_upload.yaml")
+            # temp_path = Path("/tmp/medusa_compiled_upload.yaml")
+    
+            temp_path = Path(UPLOAD_PLAN_PATH)
             self._write_compiled_to_path(temp_path)
             compiled_path = temp_path
         try:
