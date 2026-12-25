@@ -4,6 +4,7 @@ Usage:
     medusa-run experiment.yaml
     medusa-run experiment.yaml --dry-run --output compiled.yaml
     medusa-run experiment.yaml --sim
+    medusa-run --init
     python3 -m medusa_runner experiment.yaml
 """
 
@@ -29,7 +30,12 @@ Examples:
   medusa-run experiment.yaml --sim --output compiled.yaml
         """,
     )
-    parser.add_argument("yaml_file", type=Path, help="Path to experiment YAML file.")
+    parser.add_argument("yaml_file", type=Path, nargs="?", help="Path to experiment YAML file.")
+    parser.add_argument(
+        "--init",
+        action="store_true",
+        help="Set up the working directory (folders and missing default settings) and exit.",
+    )
 
     mode_group = parser.add_mutually_exclusive_group()
     mode_group.add_argument(
@@ -117,6 +123,14 @@ Examples:
 
     workdir = Workdir(args.workdir)
 
+    if args.init:
+        for path in workdir.add_missing_defaults():
+            print(f"Added {path}")
+        print(f"Working directory ready: {workdir.root}")
+        return
+    if args.yaml_file is None:
+        parser.error("yaml_file is required")
+
     yaml_file = args.yaml_file
     if not yaml_file.exists():
         # Bare filenames also resolve against the workdir's programs/ directory
@@ -134,6 +148,10 @@ Examples:
         except ValueError as e:
             print(f"Error parsing --steps: {e}")
             sys.exit(1)
+
+    if not args.dry_run:
+        for path in workdir.add_missing_defaults():
+            print(f"Added missing default settings: {path}")
 
     runner = ExperimentRunner(
         yaml_path=yaml_file,

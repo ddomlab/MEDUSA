@@ -58,11 +58,13 @@ uvx pre-commit install     # optional: ruff lint/format on commit
 activate the environment (`source .venv/bin/activate`) to use the bare
 `medusa-run` form shown below.
 
-Two optional bits of local setup:
+Optional bits of local setup:
 
 - `programs/`, `graphs/`, and `logs/` are gitignored, so a fresh clone has none
   of them. `medusa-run` and the medusa-server editors create files there;
   create the directories if you are populating them by hand.
+- `medusa-run --init` creates the working directory's folders and default
+  settings. A live or simulated run also adds any that are missing.
 - `config/apikey.yaml` (`ELN_API_KEY: <key>`) enables elabFTW uploads. It is
   gitignored and never committed. The `ELN_API_KEY` environment variable works
   as a fallback; without either, ELN reporting is skipped.
@@ -113,15 +115,26 @@ callers (e.g. medusa-server's control blueprint) that still invoke
 ## Working directory layout
 
 The runner resolves everything against a working directory (`--workdir`,
-`$MEDUSA_WORKDIR`, or the current directory):
+`$MEDUSA_WORKDIR`, or the current directory). It can be anywhere, and on a lab
+machine it is best kept outside this checkout, for example `~/medusa-data`:
 
 | Directory | Contents |
 |---|---|
 | `programs/` | Experiment YAML files (served as the "programs" managed dir by medusa-server) |
 | `graphs/` | Machine graph JSONs (`nodes`/`links`), referenced by `metadata.graph_layout` |
-| `config/` | `default_settings/` (device defaults), `apikey.yaml` (ELN key — never commit), optional `slackbot.py` |
+| `config/` | `default_settings/` (device defaults), `live_control.yaml` (live session program), `apikey.yaml` (ELN key — never commit), optional `server.yml` (shared with medusa-server) and `slackbot.py` |
 | `logs/` | Run logs |
-| `tests/` | Unit tests (`python3 -m unittest discover -s tests`) and legacy scripts |
+
+The originals of `default_settings/` and `live_control.yaml` are in
+[src/medusa_runner/defaults/](src/medusa_runner/defaults/). Files already in the
+working directory are never overwritten.
+
+The runner reads `eln_url`, `pth_url` and `pth_dashboard_url` from
+`config/server.yml` if it is there, and otherwise uses the lab's addresses.
+
+Files shared with medusa-server while a run is active stay in `/tmp` (see
+`medusa_runner.paths`). There is one set per machine, so don't start
+`medusa-run --sim` in a terminal while an experiment is running.
 
 ## Package layout
 
@@ -134,5 +147,6 @@ The runner resolves everything against a working directory (`--workdir`,
 | `medusa_runner.models` | `Treatment`, `ExperimentStage`, transfer defaults |
 | `medusa_runner.validation` | YAML loading and structural validation |
 | `medusa_runner.eln` | `ELNReporter` — elabFTW uploads and pth reporting |
+| `medusa_runner.versions` | Git commits of the installed code, recorded with each ELN upload |
 | `medusa_runner.paths` | Working-directory layout and shared `/tmp` contract paths |
 | `medusa_runner.utils` | Duration/step-range parsing, logging, Slack alerts |

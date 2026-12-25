@@ -7,7 +7,6 @@ import json
 import logging
 import os
 import statistics
-import subprocess
 from datetime import datetime
 from pathlib import Path
 from typing import Dict, List, Optional
@@ -17,7 +16,9 @@ import requests
 import yaml
 
 from .paths import Workdir
+from .versions import collect_versions
 
+# Defaults; override with eln_url, pth_url and pth_dashboard_url in config/server.yml.
 ELN_EXPERIMENTS_URL = "https://eln.ddomlab.org/api/v2/experiments"
 PTH_RANGE_URL = "https://pth.ddomlab.org/pth/api/range"
 PTH_DASHBOARD_URL = "https://pth.ddomlab.org/pth/dashboard"
@@ -36,6 +37,9 @@ class ELNReporter:
         self.eln_exp_id = eln_exp_id
         self.workdir = workdir
         self.logger = logger
+        self.experiment_url = f"{workdir.server_setting('eln_url', ELN_EXPERIMENTS_URL).rstrip('/')}/{eln_exp_id}"
+        self.pth_url = workdir.server_setting("pth_url", PTH_RANGE_URL)
+        self.pth_dashboard_url = workdir.server_setting("pth_dashboard_url", PTH_DASHBOARD_URL)
 
     def _load_eln_api_key(self) -> Optional[str]:
         """Load the ELN API key from config/apikey.yaml, falling back to the ELN_API_KEY env var."""
@@ -53,7 +57,7 @@ class ELNReporter:
         self, local_path: Path, upload_name: str, headers: Dict, mime_type: str = "text/plain"
     ) -> None:
         """POST a single file to the ELN uploads endpoint, named upload_name."""
-        url = f"{ELN_EXPERIMENTS_URL}/{self.eln_exp_id}/uploads"
+        url = f"{self.experiment_url}/uploads"
         try:
             with open(local_path, "rb") as f:
                 resp = requests.post(
@@ -67,35 +71,8 @@ class ELNReporter:
             self.logger.error(f"ELN upload '{upload_name}' failed: {e}")
 
     def _collect_repo_versions(self) -> str:
-        """Return a YAML string mapping repo name -> HEAD commit SHA for all known repos."""
-        fixed_repos = { # TODO: make this configurable / fetch from package metadata or something.
-            "MEDUSA": "/home/medusa/MEDUSA",
-            "medusa-server": "/home/medusa/medusa-server",
-            "medusa-apps": "/home/medusa/medusa-apps",
-        }
-        matterlab_root = Path("/home/medusa/matterlab")
-        matterlab_repos = {}
-        if matterlab_root.is_dir():
-            for child in sorted(matterlab_root.iterdir()):
-                if child.is_dir() and (child / ".git").exists():
-                    matterlab_repos[f"matterlab/{child.name}"] = str(child)
-
-        versions: Dict[str, str] = {}
-        for name, path in {**fixed_repos, **matterlab_repos}.items():
-            try:
-                result = subprocess.run(
-                    ["/usr/bin/git", "-C", path, "rev-parse", "HEAD"],
-                    capture_output=True,
-                    text=True,
-                    timeout=10,
-                )
-                versions[name] = (
-                    result.stdout.strip() if result.returncode == 0 else f"ERROR: {result.stderr.strip()}"
-                )
-            except Exception as e:
-                versions[name] = f"ERROR: {e}"
-
-        return yaml.dump(versions, default_flow_style=False, sort_keys=False, allow_unicode=True)
+        """Return a YAML string mapping repo or package name -> git commit."""
+        return yaml.dump(collect_versions(), default_flow_style=False, sort_keys=False, allow_unicode=True)
 
     def upload_start(self, yaml_path: Path, graph_path: Optional[Path]) -> None:
         """Upload instructions.yaml, versions.yaml, and the machine graph at experiment start."""
@@ -137,7 +114,7 @@ class ELNReporter:
     def _get_pth(self, start: datetime, end: datetime) -> dict:
         """Fetch pressure/temperature/humidity readings with time in [start, end], inclusive."""
         response = requests.get(
-            url=PTH_RANGE_URL,
+            url=self.pth_url,
             params={"start": start.isoformat(), "end": end.isoformat()},
         )
         response.raise_for_status()
@@ -165,7 +142,7 @@ class ELNReporter:
 
     def _eln_patch_extra_fields(self, extra_fields: Dict[str, Dict], headers: Dict) -> None:
         """Merge the given fields into the experiment's metadata.extra_fields via the ELN API."""
-        url = f"{ELN_EXPERIMENTS_URL}/{self.eln_exp_id}"
+        url = self.experiment_url
         try:
             resp = requests.get(url, headers=headers)
             resp.raise_for_status()
@@ -253,6 +230,6 @@ class ELNReporter:
                 "value": fmt(stats["humidity"]["stdev"]),
                 "position": 8,
             },
-            "PTH Dashboard View": {"type": "url", "value": f"{PTH_DASHBOARD_URL}?{query}", "position": 9},
+            "PTH Dashboard View": {"type": "url", "value": f"{self.pth_dashboard_url}?{query}", "position": 9},
         }
         self._eln_patch_extra_fields(extra_fields, headers)

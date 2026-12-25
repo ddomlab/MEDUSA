@@ -5,10 +5,7 @@
 logs/
 graphs/
 programs/
-
-# Secrets
-config/apikey.yaml
-config/slackbot.py
+/config/
 
 # IDEs
 .idea
