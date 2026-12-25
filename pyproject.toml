@@ -31,6 +31,9 @@ medusa-run = "medusa_runner.cli:main"
 [tool.setuptools.packages.find]
 where = ["src"]
 
+[tool.setuptools.package-data]
+medusa_runner = ["defaults/*.yaml", "defaults/default_settings/*.json"]
+
 [tool.uv.sources]
 medusa-runner = { workspace = true, editable = true }
 matterlab-balances = { path = "../matterlab/balances" }
