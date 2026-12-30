@@ -1,0 +1,55 @@
+# Program behind the golden-file test in test_compiler.py. Rebuilt from
+# golden/DV_test_seed42.yaml, because the original was only on one machine.
+# Transfer settings come from all three levels: metadata, treatment and stage.
+metadata:
+  name: DV test
+  graph_layout: 10Valve_6BlueValve.json
+  transfer_order: random
+  draw_speed: 0.2
+  dispense_speed: 0.2
+  clean_count: 0
+  transfer_multiplier: 1.025
+  transfer_offset: 0.021
+
+experiment:
+  - stage: unprimed transfer
+    at: 0s
+    actions:
+      - {action: transfer, source: rinse_solvent, destination: Waste Vessel, volume_mL: 1.0}
+      - {action: execute_treatment}
+  - stage: primed transfer
+    at: 1m
+    actions:
+      - {action: manual_intervention, message: Press enter when ready}
+      - {action: execute_treatment}
+
+treatments:
+  - name: "1.75"
+    vials: ["Valve_Vial#1", "Valve_Vial#3", "Valve_Vial#5"]
+    consider_dead_volume: true
+    stages:
+      - {stage: unprimed transfer, source: rinse_solvent, volume: 1.75}
+      - {stage: primed transfer, source: rinse_solvent, volume: 1.75}
+  - name: "1.0"
+    vials: ["Valve_Vial#9", "Valve_Blue_Vial#1", "Valve_Vial#7"]
+    consider_dead_volume: true
+    stages:
+      - {stage: unprimed transfer, source: rinse_solvent, volume: 1.0}
+      - {stage: primed transfer, source: rinse_solvent, volume: 1.0}
+  - name: ".75"
+    vials: ["Valve_Blue_Vial#3", "Valve_Blue_Vial#5", "Valve_Vial#2"]
+    consider_dead_volume: true
+    stages:
+      - {stage: unprimed transfer, source: rinse_solvent, volume: 0.75}
+      - {stage: primed transfer, source: rinse_solvent, volume: 0.75}
+  - name: "0.5"
+    vials: ["Valve_Vial#4", "Valve_Vial#6", "Valve_Vial#8"]
+    consider_dead_volume: true
+    stages:
+      - {stage: unprimed transfer, source: rinse_solvent, volume: 0.5}
+      - {stage: primed transfer, source: rinse_solvent, volume: 0.5}
+  - name: "0.25"
+    vials: ["Valve_Vial#10", "Valve_Vial#2", "Valve_Vial#6", "Valve_Vial#4"]
+    stages:
+      - {stage: unprimed transfer, source: rinse_solvent, volume: 0.25, consider_dead_volume: true}
+      - {stage: primed transfer, source: rinse_solvent, volume: 0.25, consider_dead_volume: true}

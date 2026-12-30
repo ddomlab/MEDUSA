@@ -11,7 +11,7 @@ from medusa_runner.paths import Workdir
 from medusa_runner.runner import ExperimentRunner
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-PROGRAMS_DIR = REPO_ROOT / "programs"
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
 GOLDEN_DIR = Path(__file__).resolve().parent / "golden"
 
 
