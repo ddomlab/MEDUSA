@@ -133,8 +133,9 @@ The runner reads `eln_url`, `pth_url` and `pth_dashboard_url` from
 `config/server.yml` if it is there, and otherwise uses the lab's addresses.
 
 Files shared with medusa-server while a run is active stay in `/tmp` (see
-`medusa_runner.paths`). There is one set per machine, so don't start
-`medusa-run --sim` in a terminal while an experiment is running.
+`medusa_runner.paths`). There is one set per machine, so only one run can be in
+progress at a time, including `--sim` and `--dry-run`. A second one stops with
+"Not started" (`medusa_runner.run_lock`).
 
 ## Package layout
 
@@ -148,5 +149,6 @@ Files shared with medusa-server while a run is active stay in `/tmp` (see
 | `medusa_runner.validation` | YAML loading and structural validation |
 | `medusa_runner.eln` | `ELNReporter` — elabFTW uploads and pth reporting |
 | `medusa_runner.versions` | Git commits of the installed code, recorded with each ELN upload |
+| `medusa_runner.run_lock` | One run at a time on this device |
 | `medusa_runner.paths` | Working-directory layout and shared `/tmp` contract paths |
 | `medusa_runner.utils` | Duration/step-range parsing, logging, Slack alerts |

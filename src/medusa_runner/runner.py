@@ -29,9 +29,11 @@ from .paths import (
     INTERVENTION_ACK_PATH,
     INTERVENTION_REQUEST_PATH,
     LIVE_COMMAND_PATH,
+    RUN_LOCK_PATH,
     UPLOAD_PLAN_PATH,
     Workdir,
 )
+from .run_lock import RunLocked, run_lock
 from .utils import parse_step_ranges, setup_logger, slack_alert
 from .validation import load_yaml, validate_yaml
 
@@ -135,7 +137,16 @@ class ExperimentRunner:
         Execute the experiment. Blocks until all stages are complete.
         In dry-run mode, simulates timing without sleeping.
         In sim mode, runs against the Medusa simulation environment.
+        Exits if another run is in progress: every mode uses the same shared files.
         """
+        try:
+            with run_lock(RUN_LOCK_PATH):
+                self._run()
+        except RunLocked as e:
+            self.logger.error(f"Not started: {e}.")
+            sys.exit(1)
+
+    def _run(self) -> None:
         mode_tag = self.executor.mode_tag
         self.logger.info(f"{mode_tag}Loading experiment: {self.metadata.get('name', self.yaml_path.name)}")
 

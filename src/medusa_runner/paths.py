@@ -46,6 +46,8 @@ LIVE_COMMAND_PATH = Path("/tmp/medusa_live_commands.yaml")
 # loop (written on entry, removed on exit) — distinguishes "process is
 # running" from "process is currently awaiting live commands".
 AWAIT_STATE_PATH = Path("/tmp/medusa_await_state.json")
+# Held by the runner for the whole of every run; see run_lock.py.
+RUN_LOCK_PATH = Path("/tmp/medusa_run.lock")
 
 
 class Workdir:
