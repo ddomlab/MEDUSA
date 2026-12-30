@@ -1,7 +1,7 @@
 """
 Tests for medusa_runner.compiler.
 
-The centrepiece is a golden-file test: programs/DV_test.yaml compiled with
+The centrepiece is a golden-file test: tests/fixtures/DV_test.yaml compiled with
 --seed 42 must match tests/golden/DV_test_seed42.yaml byte-for-byte (modulo the
 compile timestamp). That single assertion covers transfer ordering, the
 global -> treatment -> stage parameter inheritance chain, and per-action
@@ -20,7 +20,7 @@ import yaml
 from medusa_runner.compiler import ExperimentCompiler, action_description
 from medusa_runner.models import TRANSFER_DEFAULTS, ExperimentStage, Treatment
 
-from conftest import GOLDEN_DIR, PROGRAMS_DIR, compile_program
+from conftest import FIXTURES_DIR, GOLDEN_DIR, compile_program
 
 GOLDEN_PATH = GOLDEN_DIR / "DV_test_seed42.yaml"
 
@@ -33,27 +33,27 @@ def test_dv_test_compiles_to_golden_snapshot(quiet_logger):
     Any change to transfer order, parameter inheritance, or action compilation
     shows up here as a diff. If the change is intended, regenerate the snapshot.
     """
-    compiled = compile_program(PROGRAMS_DIR / "DV_test.yaml", quiet_logger, seed=42)
+    compiled = compile_program(FIXTURES_DIR / "DV_test.yaml", quiet_logger, seed=42)
     expected = yaml.safe_load(GOLDEN_PATH.read_text())
     assert compiled == expected
 
 
 def test_golden_compilation_is_deterministic(quiet_logger):
     """Seeded 'random' transfer order must be reproducible across runs."""
-    first = compile_program(PROGRAMS_DIR / "DV_test.yaml", quiet_logger, seed=42)
-    second = compile_program(PROGRAMS_DIR / "DV_test.yaml", quiet_logger, seed=42)
+    first = compile_program(FIXTURES_DIR / "DV_test.yaml", quiet_logger, seed=42)
+    second = compile_program(FIXTURES_DIR / "DV_test.yaml", quiet_logger, seed=42)
     assert first == second
 
 
 def test_different_seeds_produce_different_orderings(quiet_logger):
-    a = compile_program(PROGRAMS_DIR / "DV_test.yaml", quiet_logger, seed=42)
-    b = compile_program(PROGRAMS_DIR / "DV_test.yaml", quiet_logger, seed=7)
+    a = compile_program(FIXTURES_DIR / "DV_test.yaml", quiet_logger, seed=42)
+    b = compile_program(FIXTURES_DIR / "DV_test.yaml", quiet_logger, seed=7)
     assert a != b
 
 
 def test_graph_override_reaches_compiled_metadata(quiet_logger):
     compiled = compile_program(
-        PROGRAMS_DIR / "DV_test.yaml", quiet_logger, seed=42, graph_override="other.json"
+        FIXTURES_DIR / "DV_test.yaml", quiet_logger, seed=42, graph_override="other.json"
     )
     assert compiled["metadata"]["graph_layout"] == "other.json"
 
