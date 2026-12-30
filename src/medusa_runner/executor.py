@@ -280,6 +280,8 @@ class ActionExecutor:
             transfer_type = "gas"
         else:
             transfer_type = "liquid"
+        # The published medusa-sdl does not know this option, so it is only passed when used.
+        dead_volume = {"consider_dead_volume": True} if transfer_params.get("consider_dead_volume") else {}
         self.medusa.transfer_volumetric(
             pump_id=transfer_params["pump_id"],
             source=source,
@@ -288,7 +290,7 @@ class ActionExecutor:
             transfer_type=transfer_type,
             draw_speed=transfer_params["draw_speed"],
             dispense_speed=transfer_params["dispense_speed"],
-            consider_dead_volume=transfer_params.get("consider_dead_volume", False),
+            **dead_volume,
             flush=0,  # disable built-in flush; manual flush handled below
             post_rinse=0,
             pre_rinse=0,
